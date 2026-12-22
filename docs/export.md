@@ -68,3 +68,10 @@ exclude_entities: []
 Volby mohou rozsah zúžit. Povinné ochrany nelze vypnout, uživatelská vyloučení se přičítají k výchozím. Neznámé volby odmítej. Další přepínače přidej až s podporou zdroje.
 
 **Zbytkové riziko** — i názvy zařízení, rozvrhy a kombinace pravidel mohou identifikovat domácnost. Pseudonymizace není zárukou anonymity. Před předáním zkontroluj obsah, sdílej jen potřebné části a odstraň nepotřebné kopie.
+
+## Kompatibilita při každém ručním exportu
+
+- Povol samostatné čtení `/homeassistant/.HA_VERSION` podle [implementace HA Core](https://github.com/home-assistant/core/blob/dev/homeassistant/config.py). Do system.json ulož pouze validovanou verzi v poli `ha_core_version_hint`. Jde o údaj z konfiguračního adresáře, který může být po obnově zastaralý. Chybějící či neplatný údaj nahraď null a vydej varování bez původního obsahu. Nezjišťuj verzi přes síť.
+- Nezávisle ověř u každého použitého registru klíč, podporovanou kombinaci `version` a `minor_version` a skutečnou strukturu dat. U YAML ověř syntaxi a podporované tvary pravidel. Verze Core sama kompatibilitu nezaručuje.
+- Neotestované vydání Core označ v export-report.json varováním. Pokračuj jen při úspěšné validaci všech povinných vstupů. Nepodporovaný volitelný zdroj vynech a vykazuj jako neúplný. Při nepodporovaném povinném zdroji nebo pochybnosti o bezpečnosti nevytvářej nový ZIP.
+- README v archivu má příjemci připomenout, aby návrhy YAML přizpůsobil uvedené verzi Core, respektoval varování a při neznámé verzi výslovně uvedl předpoklady.
