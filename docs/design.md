@@ -1,29 +1,41 @@
-# Rozhodnutí a plán implementace
+# Rozhodnutí, architektura a plán
 
-[Úvod](../README.md) · [Datový kontrakt](export.md) · [Pokyny agentům](../AGENTS.md)
+[Úvod](../README.md) · [Bezpečnostní model](security.md) · [Datový kontrakt](export.md) · [Kompatibilita](compatibility.md) · [Pokyny agentům](../AGENTS.md)
 
 ## Požadavky vlastníka
 
+- AI má umět navrhnout novou automatizaci, upravit stávající a doporučit chybějící. K tomu potřebuje skutečné názvy a ID entit, oblasti a schopnosti zařízení.
+- AI nesmí mít přístup k instalaci: žádný účet, token, API, síťový kanál ani běžící služba. Nesmí dostat historii, aktuální stavy, polohu ani tajemství.
 - Export pouze na výslovné vyžádání. Žádný časovač, sledování změn ani automatický start po restartu.
-- AI má rozumět konfiguraci a vazbám entit. Historie, aktuální stavy a přihlašovací údaje zůstávají mimo export.
-- Uživatel rozhoduje o předání dat i každé aplikované změně. Žádný zpětný kanál do HA.
-- Export musí být použitelný bez konkrétního poskytovatele AI. HAI samo model nevolá.
+- Uživatel rozhoduje o předání dat i o každé aplikované změně. Žádný zpětný kanál do HA.
+- Export je použitelný bez konkrétního poskytovatele AI. HAI samo model nevolá.
 
-## Výchozí technická rozhodnutí pro první verzi
+## Záznam rozhodnutí
 
-Následující volby popisují návrh. Případnou změnu zdůvodni v tomto dokumentu a dolož testy.
+Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje sem s datem a důvodem. Změnu dolož testy.
+
+| Datum | Rozhodnutí | Důvod a důsledek |
+|---|---|---|
+| 2026-12-22 | **Původní názvy a ID konfigurace jsou výchozí.** Pseudonymizace osob a vynechání volných textů zapíná profil `strict`. | Bez skutečných ID nelze vytvořit vložitelný YAML ani doporučení pro konkrétní místnost. Ochrana se přesouvá z anonymizace na vyloučení tříd S a Ž ([třídy dat](security.md#třídy-dat)). Díky stabilním ID lze porovnat dva exporty. |
+| 2026-12-22 | **Registry zařízení, oblastí, pater, štítků, osob a zón patří do první použitelné verze.** | Požadavky typu „obývák“ potřebují oblasti. Automatizace z UI používají device triggery a akce, bez registru zařízení by zůstaly nevyřešené. |
+| 2026-12-22 | **Schopnosti entit se čtou z registru entit, ne ze stavů.** | Registr obsahuje třídu zařízení, jednotky, podporované funkce a statické schopnosti. Živé atributy nejsou potřeba. |
+| 2026-12-22 | **`core.config_entries` se neotevírá.** | Soubor obsahuje přihlašovací údaje integrací. Pomocníci vytvoření v UI jako config entries (template, group, utility_meter aj.) budou vidět jako entity bez definice. Omezení se vykazuje v reportu. |
+| 2026-12-22 | **Archiv obsahuje pokyny pro AI (`AGENTS.md`) a souhrn `context.md`.** | Agenti pokyny načítají automaticky. Souhrn se vejde do chatu bez rozbalování archivu. |
+
+## Technická rozhodnutí pro první verzi
 
 | Volba | Důvod a důsledek |
 |---|---|
 | Jednorázová aplikace HA OS v Pythonu | Oddělený proces mimo HA Core, po skončení nezůstává služba. První cílová architektura je amd64. |
-| Lokální čtení souborů | Bez tokenů, REST, WebSocket, MCP a dotazů na živé stavy. Registry jsou interní formát, proto ověřovat verze a strukturu. |
-| Nový datový model s povolenými poli | Žádné kopírování vstupních souborů. Neznámá data se do výstupu nedostanou. |
-| ZIP s JSON a YAML v UTF-8 | Ruční kontrola, přenos mezi počítači a nástroji. Žádná automatická synchronizace ani cloud. |
-| Jediný poslední úspěšný výstup | Omezuje hromadění dat. Při chybě zůstává předchozí archiv se starým identifikátorem běhu. |
+| Lokální čtení vyjmenovaných souborů | Bez tokenů, REST, WebSocket, MCP a dotazů na živé stavy. Registry jsou interní formát HA, proto se ověřuje verze i struktura. |
+| Nový datový model s povolenými poli | Žádné kopírování vstupních souborů. Neznámé pole se do výstupu nedostane. Projekce jsou deklarativní tabulky (typ → pole → třída → pravidlo). |
+| ZIP s JSON, YAML a Markdown v UTF-8 | Ruční kontrola a přenos. Deterministický obsah (seřazené klíče, pevné časy položek) kromě ID a času běhu. |
+| Jediný poslední úspěšný výstup | Omezuje hromadění dat. Při chybě zůstává předchozí archiv. |
+| Profily `standard` a `strict` místo desítek přepínačů | Srozumitelná volba pro uživatele, menší prostor pro chybnou kombinaci. |
 
 ### Oprávnění a spuštění
 
-Návrh části manifestu aplikace pro současné HA OS. Před vydáním ověř na podporované verzi Supervisoru.
+Návrh části manifestu aplikace. Klíče a jejich chování před vydáním ověř podle aktuální [reference manifestu](https://contributors.home-assistant.io/apps/reference/configuration/) na podporované verzi Supervisoru.
 
 ```yaml
 startup: once
@@ -38,31 +50,58 @@ map:
     read_only: false
 ```
 
-Konfigurace je v kontejneru pod `/homeassistant`. Aplikace smí zapisovat výsledky jen do `/share/ha-ai/`. Nepovolovat privilegovaný režim, Docker socket, přístup k zařízením ani zveřejněné porty. Žádná telemetrie, aktualizace ani stahování závislostí za běhu.
+Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do `/share/ha-ai/`, zámek a dočasná data do soukromého `/data`. Nepovolovat privilegovaný režim, Docker socket, přístup k zařízením ani zveřejněné porty. Žádná telemetrie, aktualizace ani stahování za běhu.
 
-**Hranice důvěry.** Připojení konfigurace pro čtení chrání před zápisem, ale aplikace technicky vidí i tajné soubory. Připojení share dovoluje zápis do celého sdílení. Vypnutí hostitelské sítě samo nezablokuje odchozí provoz. Kontroluj kód, závislosti a přístupy za běhu. Odděleně ověř možnost síťové izolace na cílovém systému. Přístup do share mohou mít další aplikace a uživatelé Samby. Před použitím ověř jejich oprávnění. Nikdy nepoužívej www, veřejnou URL ani veřejný repozitář.
+**Hranice důvěry.** Připojení konfigurace pouze pro čtení chrání před zápisem, ale aplikace technicky vidí i tajné soubory. Ochranu proto zajišťuje kód exportéru, který zakázané soubory neotevírá, a testy, které to dokazují. Vypnutí hostitelské sítě samo nezablokuje odchozí provoz. Možnost síťové izolace ověř na cílovém systému zvlášť. K share mohou mít přístup další aplikace a uživatelé Samby.
 
-Start z detailu aplikace postačí pro první test. Pro Lovelace použij tlačítko spouštějící akci Supervisoru `hassio.app_start`. Skutečný identifikátor instalované aplikace a parametry vyber ve vývojářských nástrojích HA. Akci volá HA, samotný exportér nepotřebuje Supervisor API. Přijetí požadavku ještě nepotvrzuje úspěšný export.
+**Spuštění.** Pro první test stačí tlačítko Start v detailu aplikace. Pro Lovelace použij tlačítko volající akci Supervisoru pro start aplikace. Přesný název akce (dříve `hassio.addon_start`) a identifikátor aplikace ověř ve vývojářských nástrojích HA. Akci volá HA, exportér Supervisor API nepotřebuje. Přijetí požadavku nepotvrzuje úspěšný export, výsledek ukazuje log aplikace a ID běhu v archivu.
 
 ### Průběh jednoho běhu
 
-1. Ověřit volby a získat výhradní zámek. Druhý běh odmítnout.
-2. Vybrat povolené zdroje, ověřit bezpečné cesty a načíst je s limity. Při změně zdroje během čtení běh ukončit. Soubory HA netvoří transakční snímek.
-3. Převést vstupy na povolená pole, aplikovat vyloučení a jednotné pseudonymy. Z filtrovaného modelu odvodit odkazy.
-4. Sestavit archiv v paměti s limitem velikosti. Znovu otevřít, ověřit jména, schémata, obsah a konzistenci. Do share nikdy nezapisovat neověřená data.
-5. Ověřená data zapsat do nového dočasného souboru s omezenými právy ve stejném adresáři, synchronizovat a atomicky nahradit `hai-context.zip`. Neuklízet cizí soubory.
-6. Zalogovat pouze výsledek, ID běhu, počty a bezpečné kódy chyb. Při chybě vrátit nenulový kód, uklidit vlastní dočasná data a uvolnit zámek. Uživatel porovná ID úspěchu s manifestem.
+1. Ověřit volby a získat výhradní zámek v `/data`. Druhý běh odmítnout.
+2. Otevřít jen vyjmenované zdroje přes bezpečnou vrstvu souborů, ověřit cesty a číst s limity. Při změně zdroje během čtení běh ukončit, protože soubory HA netvoří transakční snímek.
+3. Parsovat bezpečným YAML a JSON parserem. Ověřit verze registrů a strukturu.
+4. Promítnout vstupy na povolená pole podle tříd dat a profilu. Nahradit tajemství zástupci. V profilu `strict` pseudonymizovat osoby.
+5. Z filtrovaného modelu odvodit graf vazeb, index podle oblastí a souhrn `context.md`.
+6. Sestavit archiv v paměti s limitem velikosti. Znovu jej otevřít a ověřit jména, schémata, konzistenci a detektor úniků. Neověřená data nikdy nezapisovat do share.
+7. Zapsat do nového dočasného souboru s omezenými právy ve stejném adresáři, synchronizovat a atomicky nahradit `hai-context.zip`. Neuklízet cizí soubory.
+8. Zalogovat jen výsledek, ID běhu, počty a bezpečné kódy chyb. Při chybě vrátit nenulový kód, uklidit vlastní dočasná data a uvolnit zámek.
+
+### Moduly
+
+Čisté funkce bez závislosti na HA OS. Cesty se předávají explicitně.
+
+| Modul | Odpovědnost |
+|---|---|
+| `safe_fs` | Allowlist zdrojů, bezpečné otevření (POSIX `O_NOFOLLOW`, `dir_fd`), limity, kontrola změny souboru |
+| `yaml_loader` | Bezpečný loader s detekcí duplicitních klíčů, limitem aliasů a hloubky a obsluhou tagů HA |
+| `sources` | Čtení a ověření verzí jednotlivých registrů a YAML souborů |
+| `projection` | Deklarativní tabulky povolených polí, čistič hodnot, profily |
+| `pseudonym` | Mapování platné jen pro jeden běh, pouze v paměti (profil `strict`) |
+| `graph` | Vazby, index oblastí, zapisovatelé na entitu, neúplnost |
+| `render` | `context.md`, `AGENTS.md`, `README.md` archivu |
+| `validate` | Schémata výstupu, detektor úniků, kontrola konzistence |
+| `publish` | ZIP v paměti, atomické nahrazení, zámek |
+| `cli` | Vstupní bod, volby, bezpečné kódy chyb |
 
 ## Pořadí práce
 
-1. **Offline prototyp** — čisté Python moduly pro vstupy, filtr, validaci a ZIP. Syntetický registr entit a jedna automatizace od načtení po bezpečný výstup. Bez nutnosti instalovat HA.
-2. **První použitelná verze** — entity, automatizace, skripty, scény, základní pomocníci a přímé vazby. Přidat balení pro HA OS, ruční spuštění, kontrolu oprávnění a návod pro uživatele.
-3. **Rozšíření pokrytí** — zařízení, oblasti, šablony, bezpečná podmnožina include, blueprinty, přehled integrací a volitelně dashboardy. Každý nový zdroj vyžaduje samostatný filtr a testy.
-4. **Pozdější možnosti** — výběr sekcí v UI, porovnání dvou ručně získaných snímků, autentizované stažení. Přístup k API, živé řízení a síťové služby jsou mimo současné zadání.
+1. **Offline prototyp.** `safe_fs`, `yaml_loader`, projekce registru entit a jedné automatizace, validace a ZIP nad syntetickými soubory. Testy audit hookem a kanárky. Bez instalace HA.
+2. **První použitelná verze.** Entity se schopnostmi, zařízení, oblasti, patra, štítky, osoby, zóny bez souřadnic, automatizace, skripty, scény, pomocníci z `.storage`, graf vazeb, `context.md` a `AGENTS.md` archivu, oba profily. Balení pro HA OS, ruční spuštění, návod pro uživatele, tabulka kompatibility.
+3. **Rozšíření pokrytí.** Blueprinty a automatizace z nich, YAML šablonové entity, bezpečná podmnožina `!include` s explicitními cestami, detekce packages, volitelně dashboardy. Každý nový zdroj vyžaduje vlastní projekci a testy.
+4. **Pozdější možnosti.** Výběr sekcí v UI aplikace, porovnání dvou ručně získaných exportů (`diff`). Přístup k API, živé řízení a síťové služby jsou mimo zadání.
 
-Před vydáním doplnit otestované verze HA a registrů, limity podle měření, instalační postup a ověřené chování při chybě. Nevydávat návrh za otestovanou funkci.
+Před vydáním doplnit otestované verze HA a registrů do [tabulky kompatibility](compatibility.md), limity podle měření, instalační postup a ověřené chování při chybě. Nevydávat návrh za otestovanou funkci.
+
+## Otevřené otázky
+
+- **Pomocníci z config entries.** Definice šablonových senzorů, skupin nebo utility meterů vytvořených v UI jsou v `core.config_entries` spolu s přihlašovacími údaji integrací. Bezpečné čtení jen vybraných domén by vyžadovalo samostatné rozhodnutí vlastníka a parser, který tajné části nikdy nepředá dál.
+- **YAML konfigurace mimo standardní soubory.** Packages a `!include_dir_*` v `configuration.yaml`. Varianta: číst z `configuration.yaml` jen klíče nejvyšší úrovně a typy tagů bez hodnot a vykázat nepodporované zdroje.
+- **Dashboardy.** Užitečné pro požadavky na Lovelace, ale obsahují URL, obrázky a volné texty. Jen se samostatnou projekcí a ve výchozím stavu vypnuté.
+- **Vývoj na Windows.** Bezpečné otevírání souborů stojí na POSIX funkcích. Testy symlinků a souběhu poběží v Linuxu (WSL, kontejner, CI). Na Windows se výslovně přeskočí.
 
 ## Primární zdroje
 
-- [Manifest, oprávnění a mapování adresářů](https://contributors.home-assistant.io/apps/reference/configuration/)
+- [Manifest, oprávnění a mapování adresářů aplikace](https://contributors.home-assistant.io/apps/reference/configuration/)
 - [Akce integrace Supervisor](https://www.home-assistant.io/integrations/hassio/)
+- [Syntaxe automatizací](https://www.home-assistant.io/docs/automation/yaml/)

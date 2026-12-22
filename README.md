@@ -2,26 +2,52 @@
 
 **HA** a **AI** sdílejí písmeno A. HAI se čte jako „hi“ 👋
 
-HAI má připravit podklady pro práci s AI nad konfigurací Home Assistantu. Typická otázka zní „Které automatizace nastavují teplotu v koupelně a může některá předčasně ukončit ruční boost?“ K odpovědi stačí pravidla a jejich vazby. Skutečné teploty, pohyb obyvatel a historie zůstávají doma.
+HAI umožní používat AI při nastavování chytré domácnosti, aniž by AI získala přístup k Home Assistantu. Na tvůj pokyn vytvoří jednorázový balíček s popisem konfigurace: místnosti, zařízení a jejich schopnosti, entity, automatizace, skripty, scény a pomocníky. Balíček předáš modelu, který podle něj navrhne konkrétní YAML. Ten pak sám zkontroluješ a vložíš do HA.
 
 **Stav projektu** — návrh před implementací. Repozitář zatím neobsahuje instalovatelnou aplikaci.
 
+## K čemu to je
+
+| Požadavek na AI | Co k němu AI z balíčku dostane |
+|---|---|
+| „Udělej automatizaci pro obývák: po setmění při pohybu rozsviť lampu na 40 % a po 5 minutách bez pohybu zhasni.“ | Oblast obývák, její entity, typ senzoru, podporované režimy světla, existující automatizace na stejná světla. |
+| „Doporuč automatizace, které nám chybí.“ | Inventář zařízení podle místností a schopností a přehled toho, co je už automatizované. |
+| „Proč se v koupelně předčasně ukončí ruční boost topení?“ | Graf vazeb: kdo čte pomocníka režimu, kdo zapisuje do které hlavice, režimy automatizací. |
+| „Přepiš tyhle tři automatizace do jedné se `choose`.“ | Plný YAML pravidel s původními ID entit, připravený k úpravě. |
+
+## Co AI uvidí a co ne
+
+| AI uvidí (konfigurace) | AI neuvidí (život v domě a přístupy) |
+|---|---|
+| Názvy a ID entit, zařízení, oblastí, pater a štítků | Aktuální stavy, historii, logbook, statistiky, záznamy běhů (traces) |
+| Schopnosti entit: třída zařízení, jednotky, podporované režimy, rozsahy | Polohu osob, GPS, souřadnice zón a domova, přítomnost |
+| Automatizace, skripty, scény a pomocníky včetně šablon | Hesla, tokeny, `secrets.yaml`, webhook ID, URL, IP a MAC adresy, sériová čísla |
+| Statický graf vazeb a možné konflikty | Kamery, média, zálohy, databázi, logy, nastavení integrací |
+| Verzi HA Core pro správnou syntaxi návrhů | Žádný kanál zpět: účet, token, API, SSH ani síťový přístup |
+
+Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/security.md).
+
 ## Jak bude export fungovat
 
-1. V HA OS ručně spustíš HAI, případně tlačítkem v Lovelace.
-2. Lokální aplikace přečte vybrané části uložené konfigurace, sestaví filtrovaný model a ověří výsledný ZIP. Pak skončí.
-3. Ze složky `/share/ha-ai/` si přes soukromé sdílení zkopíruješ jen výsledný archiv. Zkontroluješ hlášení i obsah souborů.
-4. Vybrané soubory předáš modelu nebo je rozbalíš do izolovaného pracovního prostředí agenta. AI nepotřebuje účet, token, SSH ani síťový přístup k HA.
-5. Změny posoudíš a aplikuješ sám. Po změně konfigurace si můžeš vyžádat nový export.
+1. V HA OS ručně spustíš aplikaci HAI, případně tlačítkem v Lovelace.
+2. HAI offline přečte jen vyjmenované soubory konfigurace, sestaví nový model z povolených polí, odstraní tajemství a ověří výsledný ZIP. Pak skončí.
+3. Archiv `hai-context.zip` si ze složky `/share/ha-ai/` zkopíruješ přes soukromé sdílení a zkontroluješ hlášení.
+4. Model dostane buď jen souhrn `context.md`, nebo rozbalený archiv v izolovaném pracovním adresáři agenta. Pokyny pro AI jsou v archivu v souboru `AGENTS.md`.
+5. Návrh posoudíš a vložíš do HA sám, typicky přes editor automatizace v režimu YAML. Po změně konfigurace si vyžádáš nový export.
 
-**Soukromí** — i filtrovaná konfigurace může prozradit dispozice domu nebo plánovaný režim obyvatel. Před sdílením s cloudem zvaž, které části potřebuješ. Pro čistě lokální práci ponech data u lokálního modelu. Samotné otevření složky v editoru neomezuje oprávnění agenta.
+## Důležitá upozornění
 
-Export zachycuje uložená pravidla v okamžiku čtení. Neprokazuje, co se skutečně spustilo. Kvůli vynechaným údajům a zástupným hodnotám není vhodný k obnově HA ani přímému nasazení.
+- **Hranici tvoří soubor, ne nastavení agenta.** AI nemá k HA přístup, protože dostane jen statický archiv. Pokud agentovi zároveň dáš token, MCP server pro HA nebo SSH, tato ochrana neplatí.
+- **Konfigurace pořád něco prozrazuje.** Názvy místností, jména členů domácnosti v názvech entit, časy v pravidlech nebo modely zabezpečovacích zařízení. Profil `strict` jména osob nahradí pseudonymy a vynechá volné texty. Pro čistě lokální práci použij lokální model.
+- **Návrhy AI jsou jen návrhy.** Před vložením zkontroluj hlavně zámky, alarm, garážová vrata, topení a vše, co ovlivňuje bezpečnost. Výsledek ověř v záznamu běhu automatizace.
+- Export zachycuje uložená pravidla v okamžiku čtení. Neprokazuje, co se skutečně spustilo, a neslouží k obnově HA.
 
 ## Dokumentace
 
-- [Rozhodnutí a implementační plán](docs/design.md)
-- [Pravidla ochrany dat a formát exportu](docs/export.md)
-- [Pokyny pro vývojové agenty a ověřovací scénáře](AGENTS.md)
+- [Rozhodnutí, architektura a plán](docs/design.md)
+- [Bezpečnostní model a třídy dat](docs/security.md)
+- [Datový kontrakt a formát exportu](docs/export.md)
+- [Kompatibilita s Home Assistantem](docs/compatibility.md)
+- [Pokyny pro vývojové agenty a akceptační scénáře](AGENTS.md)
 
 Do tohoto repozitáře patří zdrojový kód, dokumentace a syntetické testy. Skutečné konfigurace ani exporty sem neukládej.
