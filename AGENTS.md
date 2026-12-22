@@ -34,3 +34,11 @@ Platí pro celý repozitář. Před změnou přečti [účel](README.md), [rozho
 ## Před dokončením změny
 
 Přidej regresní test pro každou opravu úniku. Zkontroluj diff včetně nových souborů, aktualizuj dokumentaci a při nekompatibilní změně zvyš verzi formátu. Uveď provedené testy, limity a neověřené kroky. Odliš offline testy od reálného ověření na HA OS.
+
+## Údržba kompatibility s Home Assistantem
+
+Při změně parseru a před vydáním HAI zkontroluj [vydání HA Core](https://github.com/home-assistant/core/releases) od poslední ověřené verze, zejména změny YAML, migrace registrů a jejich zdrojový kód. Při změnách balení zkontroluj také manifest a chování Supervisoru. Kontrola vydání patří do vývoje. Exportér musí fungovat offline.
+
+- Před první publikací založ v dokumentaci tabulku kompatibility. Pro každou verzi HAI uveď otestované verze Core, podporované verze jednotlivých registrů, verzi formátu ZIP a výsledek testů. Verze HA OS a Supervisoru zaznamenej u instalačních testů. Odliš simulované vstupy od ověřené instalace.
+- Otestuj nejstarší podporované a nejnovější stabilní Core. Přidej syntetické příklady před migrací a po ní. Ověř také chybějící, neplatný a zastaralý údaj .HA_VERSION, nové Core se známým schématem a známé Core se změněnou strukturou registru.
+- Dodržuj [pravidla kompatibility exportu](docs/export.md#kompatibilita-při-každém-ručním-exportu). Podporu nové verze deklaruj až po ověření. Při ukončení podpory uveď dotčené verze a důvod v poznámkách k vydání.
