@@ -16,11 +16,13 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 
 | Datum | Rozhodnutí | Důvod a důsledek |
 |---|---|---|
-| 2026-12-22 | **Původní názvy a ID konfigurace jsou výchozí.** Pseudonymizace osob a vynechání volných textů zapíná profil `strict`. | Bez skutečných ID nelze vytvořit vložitelný YAML ani doporučení pro konkrétní místnost. Ochrana se přesouvá z anonymizace na vyloučení tříd S a Ž ([třídy dat](security.md#třídy-dat)). Díky stabilním ID lze porovnat dva exporty. |
+| 2026-12-22 | **Původní názvy a ID konfigurace jsou výchozí.** Pseudonymizace osob a vynechání volných textů zapíná profil `strict`. | Bez skutečných ID nelze vytvořit vložitelný YAML ani doporučení pro konkrétní místnost. Ochrana se přesouvá z anonymizace na vyloučení tříd S a L ([třídy dat](security.md#třídy-dat)). Díky stabilním ID lze porovnat dva exporty. |
 | 2026-12-22 | **Registry zařízení, oblastí, pater, štítků, osob a zón patří do první použitelné verze.** | Požadavky typu „obývák“ potřebují oblasti. Automatizace z UI používají device triggery a akce, bez registru zařízení by zůstaly nevyřešené. |
 | 2026-12-22 | **Schopnosti entit se čtou z registru entit, ne ze stavů.** | Registr obsahuje třídu zařízení, jednotky, podporované funkce a statické schopnosti. Živé atributy nejsou potřeba. |
 | 2026-12-22 | **`core.config_entries` se neotevírá.** | Soubor obsahuje přihlašovací údaje integrací. Pomocníci vytvoření v UI jako config entries (template, group, utility_meter aj.) budou vidět jako entity bez definice. Omezení se vykazuje v reportu. |
 | 2026-12-22 | **Archiv obsahuje pokyny pro AI (`AGENTS.md`) a souhrn `context.md`.** | Agenti pokyny načítají automaticky. Souhrn se vejde do chatu bez rozbalování archivu. |
+| 2026-12-25 | **Třídy dat mají anglické zkratky C, P, S, L** (Configuration, Personal, Secrets, Live) místo K, O, S, Ž. | Zkratky se shodují s kódem (`DataClass.C/P/S/L`) a tabulkami projekce. Výklad zůstává česky. |
+| 2026-12-25 | **Offline náhled změn od AI s přijetím nebo odmítnutím (fáze 3).** AI vrací strukturovaný balíček `changes.yaml` (nové, upravené, smazané objekty podle ID). Statická stránka `review.html` v archivu bez sítě ukáže rozdíl proti exportu, upozorní na citlivé domény, více zapisovatelů a neexistující `entity_id` a vytvoří YAML jen z přijatých změn. | Uživatel vidí, co se mění, a rozhoduje o každé změně. Do HA se nic nezapisuje, výsledek vloží uživatel ručně. Zpětný kanál ani import tím nevzniká. |
 
 ## Technická rozhodnutí pro první verzi
 
@@ -88,7 +90,7 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 
 1. **Offline prototyp.** `safe_fs`, `yaml_loader`, projekce registru entit a jedné automatizace, validace a ZIP nad syntetickými soubory. Testy audit hookem a kanárky. Bez instalace HA.
 2. **První použitelná verze.** Entity se schopnostmi, zařízení, oblasti, patra, štítky, osoby, zóny bez souřadnic, automatizace, skripty, scény, pomocníci z `.storage`, graf vazeb, `context.md` a `AGENTS.md` archivu, oba profily. Balení pro HA OS, ruční spuštění, návod pro uživatele, tabulka kompatibility.
-3. **Rozšíření pokrytí.** Blueprinty a automatizace z nich, YAML šablonové entity, bezpečná podmnožina `!include` s explicitními cestami, detekce packages, volitelně dashboardy. Každý nový zdroj vyžaduje vlastní projekci a testy.
+3. **Rozšíření pokrytí a náhled změn.** Blueprinty a automatizace z nich, YAML šablonové entity, bezpečná podmnožina `!include` s explicitními cestami, detekce packages, volitelně dashboardy. Každý nový zdroj vyžaduje vlastní projekci a testy. Formát `changes.yaml` v pokynech pro AI a offline `review.html` s rozdílem, přijetím nebo odmítnutím každé změny a exportem přijatého YAML.
 4. **Pozdější možnosti.** Výběr sekcí v UI aplikace, porovnání dvou ručně získaných exportů (`diff`). Přístup k API, živé řízení a síťové služby jsou mimo zadání.
 
 Před vydáním doplnit otestované verze HA a registrů do [tabulky kompatibility](compatibility.md), limity podle měření, instalační postup a ověřené chování při chybě. Nevydávat návrh za otestovanou funkci.

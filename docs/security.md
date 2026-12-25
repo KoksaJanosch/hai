@@ -12,12 +12,12 @@ Každý zdroj a každé pole patří do jedné třídy. Třída určuje, zda a j
 
 | Třída | Příklady | Pravidlo |
 |---|---|---|
-| **K — konfigurace** | ID a názvy entit, zařízení, oblastí, pater, štítků; třída zařízení, jednotky, podporované režimy a rozsahy; pravidla, šablony, deklarované hodnoty akcí; výrobce a model zařízení | Exportuje se v původní podobě po filtraci polí. Je to účel nástroje. |
-| **O — osoby a domácnost** | Jména osob, názvy entit obsahující jméno, názvy zón, rozvrhy pomocníka `schedule`, volné texty (popisy, texty notifikací) | Profil `standard`: exportuje se a volné texty projdou čističem. Profil `strict`: osoby se nahradí pseudonymy, volné texty a rozvrhy se vynechají. |
-| **S — tajemství a identifikátory** | `secrets.yaml`, `!secret`, `!env_var`, hesla, tokeny, API klíče, webhook ID, URL, IP, MAC, sériová čísla, `unique_id`, identifikátory a připojení zařízení, `configuration_url`, e-maily, telefonní čísla, nastavení integrací | **Nikdy.** Zdroj se neotevírá, nebo se hodnota nahradí zástupcem bez původního obsahu i názvu. Profilem nelze změnit. |
-| **Ž — živá a historická data** | Aktuální i obnovené stavy, atributy, historie, logbook, statistiky, energie, traces, `last_triggered`, poloha, souřadnice, přítomnost, kamery, média, záznamy, zálohy | **Nikdy.** Zdroje se neotevírají. Profilem nelze změnit. |
+| **C — Configuration (konfigurace)** | ID a názvy entit, zařízení, oblastí, pater, štítků; třída zařízení, jednotky, podporované režimy a rozsahy; pravidla, šablony, deklarované hodnoty akcí; výrobce a model zařízení | Exportuje se v původní podobě po filtraci polí. Je to účel nástroje. |
+| **P — Personal (osoby a domácnost)** | Jména osob, názvy entit obsahující jméno, názvy zón, rozvrhy pomocníka `schedule`, volné texty (popisy, texty notifikací) | Profil `standard`: exportuje se a volné texty projdou čističem. Profil `strict`: osoby se nahradí pseudonymy, volné texty a rozvrhy se vynechají. |
+| **S — Secrets (tajemství a identifikátory)** | `secrets.yaml`, `!secret`, `!env_var`, hesla, tokeny, API klíče, webhook ID, URL, IP, MAC, sériová čísla, `unique_id`, identifikátory a připojení zařízení, `configuration_url`, e-maily, telefonní čísla, nastavení integrací | **Nikdy.** Zdroj se neotevírá, nebo se hodnota nahradí zástupcem bez původního obsahu i názvu. Profilem nelze změnit. |
+| **L — Live (živá a historická data)** | Aktuální i obnovené stavy, atributy, historie, logbook, statistiky, energie, traces, `last_triggered`, poloha, souřadnice, přítomnost, kamery, média, záznamy, zálohy | **Nikdy.** Zdroje se neotevírají. Profilem nelze změnit. |
 
-Rozlišuj deklaraci od měření: „nastav topení na 22 °C“ v akci je konfigurace K. Naměřených 21,4 °C je živý stav Ž. Uložená scéna je deklarace, ale editor do ní ukládá i atributy okamžitého stavu. Proto se u scén exportují jen vyjmenované cílové atributy (viz [datový kontrakt](export.md#scény)).
+Rozlišuj deklaraci od měření: „nastav topení na 22 °C“ v akci je konfigurace C. Naměřených 21,4 °C je živý stav L. Uložená scéna je deklarace, ale editor do ní ukládá i atributy okamžitého stavu. Proto se u scén exportují jen vyjmenované cílové atributy (viz [datový kontrakt](export.md#scény)).
 
 ## Model hrozeb
 
@@ -25,7 +25,7 @@ Rozlišuj deklaraci od měření: „nastav topení na 22 °C“ v akci je konfi
 |---|---|---|
 | AI nebo poskytovatel modelu získá přístup k ovládání či čtení HA | Žádné API, token ani síť; jen statický archiv | Uživatel dá agentovi jiný kanál (MCP, token). Upozornění v README a v archivu. |
 | Tajemství unikne do cloudu | Zakázané zdroje se neotevírají, pole S se nahrazují, čistič hodnot, závěrečný detektor úniků nad celým archivem | Neznámý formát tajemství ve volném textu. Profil `strict` volné texty vynechá. |
-| Profilování režimu domácnosti z historie | Třída Ž se nečte, ani pro odvození | Časy v pravidlech a rozvrhy prozradí plánovaný režim (třída O). |
+| Profilování režimu domácnosti z historie | Třída L se nečte, ani pro odvození | Časy v pravidlech a rozvrhy prozradí plánovaný režim (třída P). |
 | Prompt injection v názvech a textech ovlivní model příjemce | `AGENTS.md` v archivu označí obsah za data; limit délky a znaků u názvů; agent nemá nástroje k HA | Model může vrátit zavádějící návrh. Uživatel kontroluje každou změnu. |
 | Prompt injection ovlivní exportér | Exportér nic nevykonává: bezpečný YAML, žádná Jinja, žádné příkazy ani síť | — |
 | AI navrhne nebezpečnou automatizaci (odemčení, vypnutí alarmu, vrata, topení) | `AGENTS.md` v archivu vyžaduje u citlivých domén výslovné varování a potvrzení | Uživatel varování přehlédne. |

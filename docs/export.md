@@ -2,7 +2,7 @@
 
 [Úvod](../README.md) · [Architektura](design.md) · [Bezpečnostní model](security.md) · [Kompatibilita](compatibility.md) · [Pokyny agentům](../AGENTS.md)
 
-Návrh formátu `1.0`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat K, O, S a Ž definuje [bezpečnostní model](security.md#třídy-dat).
+Návrh formátu `1.0`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat C (Configuration), P (Personal), S (Secrets) a L (Live) definuje [bezpečnostní model](security.md#třídy-dat).
 
 ## Obsah archivu
 
@@ -22,7 +22,7 @@ Názvy položek jsou pevné. Nepoužívej uživatelské názvy cest, komentáře
 | `helpers.json` | Pomocníci z `.storage` s deklarovanými mezemi a volbami. |
 | `automations.yaml`, `scripts.yaml`, `scenes.yaml` | Filtrovaná pravidla ve tvaru vložitelném do HA. |
 | `dependencies.json` | Graf vazeb, zapisovatelé na entitu, nevyřešené cíle. |
-| Později | `blueprints/`, `templates.yaml`, `dashboards/` se samostatnými projekcemi. |
+| Později | `blueprints/`, `templates.yaml`, `dashboards/` se samostatnými projekcemi. `review.html` pro offline náhled změn od AI (fáze 3). |
 
 Povinné jsou `AGENTS.md`, `README.md`, `system.json` a `export-report.json`. Každá sekce má v reportu stav `included`, `empty`, `disabled`, `source_missing` nebo `unsupported`. Neznámá verze povinného registru zastaví běh. Chybějící údaj se nikdy nedoplňuje ze stavu ani odhadem.
 
@@ -51,12 +51,12 @@ U každého pole je uvedena třída a pravidlo. `⇢ zástupce` znamená nahraze
 
 | Pole | Pravidlo |
 |---|---|
-| `entity_id`, `domain`, `platform` | K, původní. |
-| `name` (vlastní nebo původní), `aliases` | K/O, původní s limitem délky; `strict`: entity osob pseudonymizovat. |
-| `device_id`, `area_id` (vlastní nebo zděděná ze zařízení), `labels` | K. |
-| `device_class`, `unit_of_measurement`, `state_class`, `entity_category`, `supported_features`, `translation_key` | K. |
-| `capabilities` | K, jen klíče z tabulky schopností podle domény (např. `light`: `supported_color_modes`, rozsah teploty barvy; `climate`: `hvac_modes`, `preset_modes`, `fan_modes`, `min_temp`, `max_temp`, `target_temp_step`; `select`: `options`). Neznámý klíč se vynechá a započítá. |
-| `disabled`, `hidden` | K, jako booleany. |
+| `entity_id`, `domain`, `platform` | C, původní. |
+| `name` (vlastní nebo původní), `aliases` | C/P, původní s limitem délky; `strict`: entity osob pseudonymizovat. |
+| `device_id`, `area_id` (vlastní nebo zděděná ze zařízení), `labels` | C. |
+| `device_class`, `unit_of_measurement`, `state_class`, `entity_category`, `supported_features`, `translation_key` | C. |
+| `capabilities` | C, jen klíče z tabulky schopností podle domény (např. `light`: `supported_color_modes`, rozsah teploty barvy; `climate`: `hvac_modes`, `preset_modes`, `fan_modes`, `min_temp`, `max_temp`, `target_temp_step`; `select`: `options`). Neznámý klíč se vynechá a započítá. |
+| `disabled`, `hidden` | C, jako booleany. |
 | `unique_id`, `config_entry_id`, `options`, `icon`, časy vytvoření a změn | Vynechat. |
 
 Entity bez záznamu v registru (YAML bez `unique_id`) se v reportu vykážou jako omezení. Nedohledávají se ve stavech.
@@ -74,7 +74,7 @@ Výrobce a model jsou užitečné pro návrhy, ale umožňují cílit na známé
 
 ### Pomocníci
 
-Typ, `id`, název a deklarovaná konfigurace: meze, krok, režim, jednotka, `options` u `input_select`, délka a vzor u `input_text`, `has_date` a `has_time`, `duration` a `restore` u `timer`, `initial`, `step`, `minimum` a `maximum` u `counter`. Vynechat textové `initial` a jakékoli poslední hodnoty. Rozvrhy `schedule` jsou třída O: `standard` je exportuje, `strict` jen typ a název.
+Typ, `id`, název a deklarovaná konfigurace: meze, krok, režim, jednotka, `options` u `input_select`, délka a vzor u `input_text`, `has_date` a `has_time`, `duration` a `restore` u `timer`, `initial`, `step`, `minimum` a `maximum` u `counter`. Vynechat textové `initial` a jakékoli poslední hodnoty. Rozvrhy `schedule` jsou třída P: `standard` je exportuje, `strict` jen typ a název.
 
 ### Automatizace a skripty
 
@@ -83,7 +83,7 @@ Struktura se zachovává ve tvaru vložitelném do HA: `id`, `alias`, `descripti
 - Podporují se obě generace zápisu: `trigger`/`triggers`, `platform:`/`trigger:`, `condition`/`conditions`, `action`/`actions` a `service:`/`action:`. Výstup se normalizuje na současný zápis podle `ha_core_version_hint`. Normalizace se uvede v reportu.
 - Šablony Jinja se exportují jako text, protože jsou součástí pravidla. Projdou čističem hodnot a nikdy se nevyhodnocují.
 - `webhook_id`, `!secret`, `!env_var`, přihlašovací údaje a URL ⇢ zástupce. `device_id` v device triggerech zůstává a v `dependencies.json` se rozbalí na entity zařízení.
-- Texty notifikací a TTS jsou třída O: `standard` je exportuje po vyčištění, `strict` je nahradí `<text>`. Cíle notifikací s telefonními čísly a e-maily ⇢ zástupce.
+- Texty notifikací a TTS jsou třída P: `standard` je exportuje po vyčištění, `strict` je nahradí `<text>`. Cíle notifikací s telefonními čísly a e-maily ⇢ zástupce.
 - Volání `shell_command`, `rest_command` a podobných se zachová jen jako název akce. Jejich definice se nečtou.
 
 ### Scény
@@ -138,7 +138,7 @@ Statický text `AGENTS.md` v archivu musí příjemci sdělit:
 ## Pravidla výstupu
 
 1. Každý výstupní objekt se vytvoří nově podle tabulky pro svůj typ. Nikdy se nepřenáší celé `data`, `attributes`, `options` ani libovolné vnořené slovníky bez tabulky.
-2. Třídy S a Ž se neexportují v žádném profilu. Deklarovaná teplota v akci je pravidlo, naměřená teplota je stav.
+2. Třídy S a L se neexportují v žádném profilu. Deklarovaná teplota v akci je pravidlo, naměřená teplota je stav.
 3. Čistič hodnot projde všechny exportované řetězce včetně klíčů, aliasů a šablon a nahradí vzory URL, IP, MAC, e-mailů, telefonů, JWT a dlouhých tokenů s vysokou entropií. Čistič je druhá vrstva. Primární ochranu tvoří allowlist polí.
 4. Názvy a aliasy mají limit délky a povolené znaky Unicode bez řídicích znaků. Delší hodnota se zkrátí a označí.
 5. Pseudonymizace (jen `strict`) platí v jednom běhu, zůstává v paměti, nevzniká reverzní mapa ani hash.
@@ -164,7 +164,7 @@ exclude_domains: []
 exclude_entities: []
 ```
 
-Volby mohou rozsah jen zúžit. Ochrany tříd S a Ž nelze vypnout. Vyloučená entita zmizí ze všech souborů včetně grafu. Odkazy na ni v pravidlech se nahradí `<excluded>`. Neznámé volby zastaví běh.
+Volby mohou rozsah jen zúžit. Ochrany tříd S a L nelze vypnout. Vyloučená entita zmizí ze všech souborů včetně grafu. Odkazy na ni v pravidlech se nahradí `<excluded>`. Neznámé volby zastaví běh.
 
 ## Kompatibilita při každém ručním exportu
 
