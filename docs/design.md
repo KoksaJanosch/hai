@@ -19,10 +19,15 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 | 2026-12-22 | **Původní názvy a ID konfigurace jsou výchozí.** Pseudonymizace osob a vynechání volných textů zapíná profil `strict`. | Bez skutečných ID nelze vytvořit vložitelný YAML ani doporučení pro konkrétní místnost. Ochrana se přesouvá z anonymizace na vyloučení tříd S a L ([třídy dat](security.md#třídy-dat)). Díky stabilním ID lze porovnat dva exporty. |
 | 2026-12-22 | **Registry zařízení, oblastí, pater, štítků, osob a zón patří do první použitelné verze.** | Požadavky typu „obývák“ potřebují oblasti. Automatizace z UI používají device triggery a akce, bez registru zařízení by zůstaly nevyřešené. |
 | 2026-12-22 | **Schopnosti entit se čtou z registru entit, ne ze stavů.** | Registr obsahuje třídu zařízení, jednotky, podporované funkce a statické schopnosti. Živé atributy nejsou potřeba. |
-| 2026-12-22 | **`core.config_entries` se neotevírá.** | Soubor obsahuje přihlašovací údaje integrací. Pomocníci vytvoření v UI jako config entries (template, group, utility_meter aj.) budou vidět jako entity bez definice. Omezení se vykazuje v reportu. |
+| 2026-12-22 | **`core.config_entries` se neotevírá.** *Nahrazeno rozhodnutím z 2026-12-25.* | Soubor obsahuje přihlašovací údaje integrací. Pomocníci vytvoření v UI jako config entries (template, group, utility_meter aj.) budou vidět jako entity bez definice. Omezení se vykazuje v reportu. |
 | 2026-12-22 | **Archiv obsahuje pokyny pro AI (`AGENTS.md`) a souhrn `context.md`.** | Agenti pokyny načítají automaticky. Souhrn se vejde do chatu bez rozbalování archivu. |
 | 2026-12-25 | **Třídy dat mají anglické zkratky C, P, S, L** (Configuration, Personal, Secrets, Live) místo K, O, S, Ž. | Zkratky se shodují s kódem (`DataClass.C/P/S/L`) a tabulkami projekce. Výklad zůstává česky. |
-| 2026-12-25 | **Offline náhled změn od AI s přijetím nebo odmítnutím (fáze 3).** AI vrací strukturovaný balíček `changes.yaml` (nové, upravené, smazané objekty podle ID). Statická stránka `review.html` v archivu bez sítě ukáže rozdíl proti exportu, upozorní na citlivé domény, více zapisovatelů a neexistující `entity_id` a vytvoří YAML jen z přijatých změn. | Uživatel vidí, co se mění, a rozhoduje o každé změně. Do HA se nic nezapisuje, výsledek vloží uživatel ručně. Zpětný kanál ani import tím nevzniká. |
+| 2026-12-25 | **Offline náhled změn od AI s přijetím nebo odmítnutím (fáze 3).** AI vrací strukturovaný balíček `changes.yaml` (nové, upravené, smazané objekty podle ID). Statická stránka `review.html` bez sítě ukáže rozdíl proti exportu, upozorní na citlivé domény, více zapisovatelů a neexistující `entity_id` a vytvoří YAML jen z přijatých změn. | Uživatel vidí, co se mění, a rozhoduje o každé změně. Do HA se nic nezapisuje, výsledek vloží uživatel ručně. Zpětný kanál ani import tím nevzniká. |
+| 2026-12-25 | **Definice pomocníků z UI se čtou z `core.config_entries`, ve výchozím stavu zapnuto (`ui_helpers`).** Exportují se jen vyjmenované typy a pole. Nahrazuje rozhodnutí z 2026-12-22. | Skupiny a šablony tvoří asi polovinu pomocníků vlastníka a bez definic by AI neviděla jejich logiku. Vlastník přijímá, že HAI soubor s přihlašovacími údaji přečte, pokud se z něj do exportu pro AI nic dalšího nedostane. Záruka zde stojí na filtru a jeho testech, ne na neotevření souboru. |
+| 2026-12-25 | **Profil `strict` se odkládá, první verze má jen `standard`.** | Jména jsou i v názvech zařízení, místností a šablonách, česky navíc skloňovaná, takže úplné skrytí nelze zaručit. YAML s pseudonymy nejde přímo vložit do HA. |
+| 2026-12-25 | **Zástupci se číslují** (`<url_1>`). | Uživatel i náhled změn rozliší, kterou hodnotu doplnit. Nevyplněný zástupce blokuje export z `review.html`. |
+| 2026-12-25 | **`review.html` se dodává mimo archiv pro AI.** `changes.yaml` nese otisk výchozího exportu. Upřesňuje rozhodnutí o náhledu změn. | Agent s právem zápisu do rozbaleného archivu by mohl upravit nástroj, který ho má kontrolovat. Otisk odhalí návrh vytvořený nad jiným exportem. |
+| 2026-12-25 | **Před kódem proběhne krok 0 na syntetické domácnosti.** Zařízení a oblasti se přesouvají do prototypu. | Levně ověří, zda formát AI stačí. Bez oblastí nelze otestovat základní scénář s obývákem. |
 
 ## Technická rozhodnutí pro první verzi
 
@@ -33,7 +38,7 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 | Nový datový model s povolenými poli | Žádné kopírování vstupních souborů. Neznámé pole se do výstupu nedostane. Projekce jsou deklarativní tabulky (typ → pole → třída → pravidlo). |
 | ZIP s JSON, YAML a Markdown v UTF-8 | Ruční kontrola a přenos. Deterministický obsah (seřazené klíče, pevné časy položek) kromě ID a času běhu. |
 | Jediný poslední úspěšný výstup | Omezuje hromadění dat. Při chybě zůstává předchozí archiv. |
-| Profily `standard` a `strict` místo desítek přepínačů | Srozumitelná volba pro uživatele, menší prostor pro chybnou kombinaci. |
+| Jediný profil `standard` | Rozsah zužují jen volby sekcí a vyloučení. `strict` je odložený. |
 
 ### Oprávnění a spuštění
 
@@ -54,7 +59,7 @@ map:
 
 Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do `/share/ha-ai/`, zámek a dočasná data do soukromého `/data`. Nepovolovat privilegovaný režim, Docker socket, přístup k zařízením ani zveřejněné porty. Žádná telemetrie, aktualizace ani stahování za běhu.
 
-**Hranice důvěry.** Připojení konfigurace pouze pro čtení chrání před zápisem, ale aplikace technicky vidí i tajné soubory. Ochranu proto zajišťuje kód exportéru, který zakázané soubory neotevírá, a testy, které to dokazují. Vypnutí hostitelské sítě samo nezablokuje odchozí provoz. Možnost síťové izolace ověř na cílovém systému zvlášť. K share mohou mít přístup další aplikace a uživatelé Samby.
+**Hranice důvěry.** Připojení konfigurace pouze pro čtení chrání před zápisem, ale aplikace technicky vidí i tajné soubory. Ochranu proto zajišťuje kód exportéru, který zakázané soubory neotevírá, a testy, které to dokazují. Výjimkou je `core.config_entries`, kde ochranu zajišťuje oddělený modul s allowlistem typů a polí. Vypnutí hostitelské sítě samo nezablokuje odchozí provoz. Možnost síťové izolace ověř na cílovém systému zvlášť. K share mohou mít přístup další aplikace a uživatelé Samby.
 
 **Spuštění.** Pro první test stačí tlačítko Start v detailu aplikace. Pro Lovelace použij tlačítko volající akci Supervisoru pro start aplikace. Přesný název akce (dříve `hassio.addon_start`) a identifikátor aplikace ověř ve vývojářských nástrojích HA. Akci volá HA, exportér Supervisor API nepotřebuje. Přijetí požadavku nepotvrzuje úspěšný export, výsledek ukazuje log aplikace a ID běhu v archivu.
 
@@ -63,7 +68,7 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 1. Ověřit volby a získat výhradní zámek v `/data`. Druhý běh odmítnout.
 2. Otevřít jen vyjmenované zdroje přes bezpečnou vrstvu souborů, ověřit cesty a číst s limity. Při změně zdroje během čtení běh ukončit, protože soubory HA netvoří transakční snímek.
 3. Parsovat bezpečným YAML a JSON parserem. Ověřit verze registrů a strukturu.
-4. Promítnout vstupy na povolená pole podle tříd dat a profilu. Nahradit tajemství zástupci. V profilu `strict` pseudonymizovat osoby.
+4. Promítnout vstupy na povolená pole podle tříd dat. Nahradit tajemství zástupci.
 5. Z filtrovaného modelu odvodit graf vazeb, index podle oblastí a souhrn `context.md`.
 6. Sestavit archiv v paměti s limitem velikosti. Znovu jej otevřít a ověřit jména, schémata, konzistenci a detektor úniků. Neověřená data nikdy nezapisovat do share.
 7. Zapsat do nového dočasného souboru s omezenými právy ve stejném adresáři, synchronizovat a atomicky nahradit `hai-context.zip`. Neuklízet cizí soubory.
@@ -78,8 +83,8 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 | `safe_fs` | Allowlist zdrojů, bezpečné otevření (POSIX `O_NOFOLLOW`, `dir_fd`), limity, kontrola změny souboru |
 | `yaml_loader` | Bezpečný loader s detekcí duplicitních klíčů, limitem aliasů a hloubky a obsluhou tagů HA |
 | `sources` | Čtení a ověření verzí jednotlivých registrů a YAML souborů |
-| `projection` | Deklarativní tabulky povolených polí, čistič hodnot, profily |
-| `pseudonym` | Mapování platné jen pro jeden běh, pouze v paměti (profil `strict`) |
+| `config_entries` | Jediné místo, které čte `core.config_entries`. Vrací jen povolené definice pomocníků a počty vynechaných, chyby převádí na kódy bez obsahu |
+| `projection` | Deklarativní tabulky povolených polí, čistič hodnot, číslování zástupců |
 | `graph` | Vazby, index oblastí, zapisovatelé na entitu, neúplnost |
 | `render` | `context.md`, `AGENTS.md`, `README.md` archivu |
 | `validate` | Schémata výstupu, detektor úniků, kontrola konzistence |
@@ -88,16 +93,17 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 
 ## Pořadí práce
 
-1. **Offline prototyp.** `safe_fs`, `yaml_loader`, projekce registru entit a jedné automatizace, validace a ZIP nad syntetickými soubory. Testy audit hookem a kanárky. Bez instalace HA.
-2. **První použitelná verze.** Entity se schopnostmi, zařízení, oblasti, patra, štítky, osoby, zóny bez souřadnic, automatizace, skripty, scény, pomocníci z `.storage`, graf vazeb, `context.md` a `AGENTS.md` archivu, oba profily. Balení pro HA OS, ruční spuštění, návod pro uživatele, tabulka kompatibility.
+0. **Ověření přínosu.** Ručně napsaný syntetický [`context.md`](../examples/krok-0/context.md) a [úlohy](../examples/krok-0/ukoly.md) pro AI. Podle výsledků upravit formát před kódováním.
+1. **Offline prototyp.** `safe_fs`, `yaml_loader`, projekce registrů entit, zařízení a oblastí a automatizací, `context.md`, validace a ZIP nad syntetickými soubory. Testy audit hookem a kanárky, CI na Linuxu. Bez instalace HA.
+2. **První použitelná verze.** Patra, štítky, osoby, zóny bez souřadnic, skripty, scény, pomocníci z `.storage` včetně skupin a šablon z UI, graf vazeb a `AGENTS.md` archivu. Balení pro HA OS, ruční spuštění, návod pro uživatele, tabulka kompatibility.
 3. **Rozšíření pokrytí a náhled změn.** Blueprinty a automatizace z nich, YAML šablonové entity, bezpečná podmnožina `!include` s explicitními cestami, detekce packages, volitelně dashboardy. Každý nový zdroj vyžaduje vlastní projekci a testy. Formát `changes.yaml` v pokynech pro AI a offline `review.html` s rozdílem, přijetím nebo odmítnutím každé změny a exportem přijatého YAML.
-4. **Pozdější možnosti.** Výběr sekcí v UI aplikace, porovnání dvou ručně získaných exportů (`diff`). Přístup k API, živé řízení a síťové služby jsou mimo zadání.
+4. **Pozdější možnosti.** Výběr sekcí v UI aplikace, porovnání dvou ručně získaných exportů (`diff`), profil `strict`. Přístup k API, živé řízení a síťové služby jsou mimo zadání.
 
 Před vydáním doplnit otestované verze HA a registrů do [tabulky kompatibility](compatibility.md), limity podle měření, instalační postup a ověřené chování při chybě. Nevydávat návrh za otestovanou funkci.
 
 ## Otevřené otázky
 
-- **Pomocníci z config entries.** Definice šablonových senzorů, skupin nebo utility meterů vytvořených v UI jsou v `core.config_entries` spolu s přihlašovacími údaji integrací. Bezpečné čtení jen vybraných domén by vyžadovalo samostatné rozhodnutí vlastníka a parser, který tajné části nikdy nepředá dál.
+- **Další typy pomocníků z UI.** Například `generic_thermostat`, `history_stats`, `statistics` nebo `trend`. Každý typ vyžaduje vlastní tabulku polí a testy.
 - **YAML konfigurace mimo standardní soubory.** Packages a `!include_dir_*` v `configuration.yaml`. Varianta: číst z `configuration.yaml` jen klíče nejvyšší úrovně a typy tagů bez hodnot a vykázat nepodporované zdroje.
 - **Dashboardy.** Užitečné pro požadavky na Lovelace, ale obsahují URL, obrázky a volné texty. Jen se samostatnou projekcí a ve výchozím stavu vypnuté.
 - **Vývoj na Windows.** Bezpečné otevírání souborů stojí na POSIX funkcích. Testy symlinků a souběhu poběží v Linuxu (WSL, kontejner, CI). Na Windows se výslovně přeskočí.

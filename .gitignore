@@ -11,6 +11,10 @@ secrets.yaml
 *.db-shm
 *.log
 
+# Výjimka: syntetické vstupy testů, nikdy skutečná data
+!/tests/fixtures/**/.storage/
+!/tests/fixtures/**/secrets.yaml
+
 # Python
 __pycache__/
 *.py[cod]

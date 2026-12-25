@@ -1,0 +1,128 @@
+# Syntetická data. Nepopisují skutečnou domácnost.
+- id: '1700000000001'
+  alias: Obývák – lampa po západu slunce
+  mode: single
+  triggers:
+    - trigger: sun
+      event: sunset
+  conditions: []
+  actions:
+    - action: light.turn_on
+      target:
+        entity_id: light.obyvak_lampa
+      data:
+        brightness_pct: 80
+- id: '1700000000002'
+  alias: Obývák – vše zhasnout ve 23:30
+  mode: single
+  triggers:
+    - trigger: time
+      at: '23:30:00'
+  conditions: []
+  actions:
+    - action: light.turn_off
+      target:
+        area_id: obyvak
+- id: '1700000000003'
+  alias: Koupelna – boost topení
+  mode: restart
+  triggers:
+    - trigger: state
+      entity_id: input_button.koupelna_boost
+  conditions: []
+  actions:
+    - action: timer.start
+      target:
+        entity_id: timer.koupelna_boost
+      data:
+        duration: 00:45:00
+    - action: climate.set_temperature
+      target:
+        entity_id:
+          - climate.koupelna_radiator
+          - climate.koupelna_zebrik
+      data:
+        temperature: 24
+- id: '1700000000004'
+  alias: Topení – udržovat režim
+  mode: single
+  triggers:
+    - trigger: time_pattern
+      minutes: /15
+    - trigger: state
+      entity_id: input_select.rezim_topeni
+  conditions: []
+  actions:
+    - action: climate.set_temperature
+      target:
+        entity_id:
+          - climate.koupelna_radiator
+          - climate.koupelna_zebrik
+          - climate.obyvak_radiator
+      data:
+        temperature: "{{ 21 if is_state('input_select.rezim_topeni', 'Den') else 18 }}"
+- id: '1700000000005'
+  alias: Chodba – světlo ráno
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.chodba_pohyb
+      to: 'on'
+  conditions:
+    - condition: time
+      after: '06:00:00'
+      before: '09:00:00'
+  actions:
+    - action: light.turn_on
+      target:
+        entity_id: light.chodba_strop
+      data:
+        brightness_pct: 60
+- id: '1700000000006'
+  alias: Chodba – světlo večer
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.chodba_pohyb
+      to: 'on'
+  conditions:
+    - condition: time
+      after: '17:00:00'
+      before: '22:00:00'
+  actions:
+    - action: light.turn_on
+      target:
+        entity_id: light.chodba_strop
+      data:
+        brightness_pct: 100
+- id: '1700000000007'
+  alias: Chodba – světlo v noci
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.chodba_pohyb
+      to: 'on'
+  conditions:
+    - condition: time
+      after: '22:00:00'
+      before: '06:00:00'
+  actions:
+    - action: light.turn_on
+      target:
+        entity_id: light.chodba_strop
+      data:
+        brightness_pct: 10
+- id: '1700000000008'
+  alias: Zvonek – rozsvítit chodbu
+  mode: single
+  triggers:
+    - trigger: webhook
+      webhook_id: <webhook_id_1>
+      allowed_methods:
+        - POST
+      local_only: true
+  conditions: []
+  actions:
+    - action: light.turn_on
+      target:
+        entity_id: light.chodba_strop

@@ -23,6 +23,7 @@ Druh ověření: `simulované` (syntetické vstupy v testech) nebo `instalace` (
 | `core.label_registry` | — | — | — | |
 | `person`, `zone` | — | — | — | |
 | pomocníci `input_*`, `counter`, `timer`, `schedule` | — | — | — | |
+| `core.config_entries` (jen pomocníci) | — | — | — | Core 2026.12.3 zapisuje `1` / `5` (zdrojový kód, netestováno) |
 
 ## Syntaxe YAML
 

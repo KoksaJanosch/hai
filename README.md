@@ -21,8 +21,8 @@ HAI umožní používat AI při nastavování chytré domácnosti, aniž by AI z
 |---|---|
 | Názvy a ID entit, zařízení, oblastí, pater a štítků | Aktuální stavy, historii, logbook, statistiky, záznamy běhů (traces) |
 | Schopnosti entit: třída zařízení, jednotky, podporované režimy, rozsahy | Polohu osob, GPS, souřadnice zón a domova, přítomnost |
-| Automatizace, skripty, scény a pomocníky včetně šablon | Hesla, tokeny, `secrets.yaml`, webhook ID, URL, IP a MAC adresy, sériová čísla |
-| Statický graf vazeb a možné konflikty | Kamery, média, zálohy, databázi, logy, nastavení integrací |
+| Automatizace, skripty, scény a pomocníky včetně šablon a skupin vytvořených v UI | Hesla, tokeny, `secrets.yaml`, webhook ID, URL, IP a MAC adresy, sériová čísla |
+| Statický graf vazeb a možné konflikty | Kamery, média, zálohy, databázi, logy, nastavení ostatních integrací |
 | Verzi HA Core pro správnou syntaxi návrhů | Žádný kanál zpět: účet, token, API, SSH ani síťový přístup |
 
 Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/security.md).
@@ -38,7 +38,8 @@ Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/securi
 ## Důležitá upozornění
 
 - **Hranici tvoří soubor, ne nastavení agenta.** AI nemá k HA přístup, protože dostane jen statický archiv. Pokud agentovi zároveň dáš token, MCP server pro HA nebo SSH, tato ochrana neplatí.
-- **Konfigurace pořád něco prozrazuje.** Názvy místností, jména členů domácnosti v názvech entit, časy v pravidlech nebo modely zabezpečovacích zařízení. Profil `strict` jména osob nahradí pseudonymy a vynechá volné texty. Pro čistě lokální práci použij lokální model.
+- **Konfigurace pořád něco prozrazuje.** Názvy místností, jména členů domácnosti v názvech entit, časy v pravidlech nebo modely zabezpečovacích zařízení. První verze tyto údaje neskrývá, profil `strict` s pseudonymy je odložený. Pro čistě lokální práci použij lokální model.
+- **Zástupce před vložením nahraď.** Hodnoty jako `<url_1>` jsou platný YAML, takže je HA může uložit a automatizace přestane fungovat. Doplň je z původní automatizace.
 - **Návrhy AI jsou jen návrhy.** Před vložením zkontroluj hlavně zámky, alarm, garážová vrata, topení a vše, co ovlivňuje bezpečnost. Výsledek ověř v záznamu běhu automatizace.
 - Export zachycuje uložená pravidla v okamžiku čtení. Neprokazuje, co se skutečně spustilo, a neslouží k obnově HA.
 
@@ -48,6 +49,7 @@ Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/securi
 - [Bezpečnostní model a třídy dat](docs/security.md)
 - [Datový kontrakt a formát exportu](docs/export.md)
 - [Kompatibilita s Home Assistantem](docs/compatibility.md)
+- [Krok 0: ověření přínosu na syntetické domácnosti](examples/krok-0/ukoly.md)
 - [Pokyny pro vývojové agenty a akceptační scénáře](AGENTS.md)
 
 Do tohoto repozitáře patří zdrojový kód, dokumentace a syntetické testy. Skutečné konfigurace ani exporty sem neukládej.
