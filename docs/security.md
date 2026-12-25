@@ -24,7 +24,7 @@ Rozlišuj deklaraci od měření: „nastav topení na 22 °C“ v akci je konfi
 | Hrozba | Opatření | Zbytkové riziko |
 |---|---|---|
 | AI nebo poskytovatel modelu získá přístup k ovládání či čtení HA | Žádné API, token ani síť; jen statický archiv | Uživatel dá agentovi jiný kanál (MCP, token). Upozornění v README a v archivu. |
-| Tajemství unikne do cloudu | Zakázané zdroje se neotevírají, pole S se nahrazují, čistič hodnot, závěrečný detektor úniků nad celým archivem | Neznámý formát tajemství ve volném textu. |
+| Tajemství unikne do cloudu | Zakázané zdroje se neotevírají, pole S se nahrazují, čistič hodnot, závěrečný detektor úniků nad celým archivem | Neznámý formát tajemství ve volném textu. MAC adresa nebo jiný identifikátor, který je součástí `entity_id`. |
 | Přihlašovací údaje z `core.config_entries` projdou do archivu | Soubor čte jediný modul, allowlist typů a polí, `data` se nikdy nepřebírá, chyby bez obsahu, testy s kanárky | Chyba filtru; tajemství, které uživatel sám napsal do šablony a čistič je nepozná. Čtení lze vypnout volbou `ui_helpers: false`. |
 | Profilování režimu domácnosti z historie | Třída L se nečte, ani pro odvození | Časy v pravidlech a rozvrhy prozradí plánovaný režim (třída P). |
 | Prompt injection v názvech a textech ovlivní model příjemce | `AGENTS.md` v archivu označí obsah za data; limit délky a znaků u názvů; agent nemá nástroje k HA | Model může vrátit zavádějící návrh. Uživatel kontroluje každou změnu. |

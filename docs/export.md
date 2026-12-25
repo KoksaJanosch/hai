@@ -59,8 +59,8 @@ První verze má jediný profil `standard`, uvedený v `system.json`. U každéh
 | `registry_id` (v registru `id`) | C. Automatizace z UI jím mohou odkazovat na entitu místo `entity_id`. |
 | `name` (vlastní nebo původní), `aliases` | C/P, původní s limitem délky. |
 | `device_id`, `area_id` (vlastní nebo zděděná ze zařízení), `labels` | C. |
-| `device_class`, `unit_of_measurement`, `state_class`, `entity_category`, `supported_features`, `translation_key` | C. |
-| `capabilities` | C, jen klíče z tabulky schopností podle domény (např. `light`: `supported_color_modes`, rozsah teploty barvy; `climate`: `hvac_modes`, `preset_modes`, `fan_modes`, `min_temp`, `max_temp`, `target_temp_step`; `select`: `options`). Neznámý klíč se vynechá a započítá. |
+| `device_class`, `unit_of_measurement`, `entity_category`, `supported_features`, `translation_key` | C. |
+| `capabilities` | C, jen klíče z tabulky schopností podle domény (např. `light`: `supported_color_modes`, rozsah teploty barvy; `climate`: `hvac_modes`, `preset_modes`, `fan_modes`, `min_temp`, `max_temp`, `target_temp_step`; `select`: `options`; `sensor`: `state_class`). Neznámý klíč se vynechá a započítá. |
 | `disabled`, `hidden` | C, jako booleany. |
 | `config_entry_id` | Vynechat. Interně slouží jen ke spárování pomocníka z UI s jeho entitou. |
 | `unique_id` | Vynechat. Interně slouží ke spárování automatizací, skriptů, scén a pomocníků s jejich entitou. |
@@ -72,7 +72,7 @@ Entity bez záznamu v registru (YAML bez `unique_id`) se v reportu vykážou jak
 
 | Objekt | Exportovaná pole | Vynechaná pole |
 |---|---|---|
-| Zařízení | `id`, `name` (uživatelský, jinak výchozí), `manufacturer`, `model`, `area_id`, `labels`, `via_device_id`, `entry_type`, `disabled` | `identifiers`, `connections`, `serial_number`, `configuration_url`, `hw_version`, `sw_version`, `config_entries` |
+| Zařízení | `id`, `name` (uživatelský, jinak výchozí), `manufacturer`, `model`, `area_id`, `labels`, `via_device_id`, `parent_device_id`, `entry_type`, `disabled` | `identifiers`, `connections`, `serial_number`, `configuration_url`, `hw_version`, `sw_version`, `config_entries` |
 | Oblast, patro, štítek | `id`, `name`, `aliases`, `floor_id`, `level`, `labels` | `picture`, popisy štítků |
 | Osoba | `id`, `name`, entity sledovačů | `user_id`, `picture` |
 | Zóna | `id`, `name`, `passive` | `latitude`, `longitude`, `radius` |
@@ -110,7 +110,7 @@ Názvy polí vycházejí ze zdrojového kódu Core 2026.12.3. Před implementac�
 
 ### Automatizace a skripty
 
-Struktura se zachovává ve tvaru vložitelném do HA: `id`, `alias`, `description`, `mode`, `max`, `variables`, `trigger_variables`, `triggers`, `conditions`, `actions`, u skriptů `fields`, `sequence` a `icon`. Každý typ triggeru, podmínky a akce má vlastní tabulku povolených polí. Nepodporovaný typ se nahradí uzlem `{"hai_omitted": "<kód>"}` bez obsahu a započítá se.
+Struktura se zachovává ve tvaru vložitelném do HA: `id`, `alias`, `description`, `mode`, `max`, `variables`, `trigger_variables`, `triggers`, `conditions`, `actions`, u skriptů `fields`, `sequence` a `icon`. Každý typ triggeru, podmínky a akce má vlastní tabulku povolených polí. Nepodporovaný typ se nahradí uzlem `{"hai_omitted": "<kód>"}` bez obsahu a započítá se. Stejný klíč se přidá k objektu, ve kterém bylo vynecháno neznámé pole.
 
 - Podporují se obě generace zápisu: `trigger`/`triggers`, `platform:`/`trigger:`, `condition`/`conditions`, `action`/`actions` a `service:`/`action:`. Výstup se normalizuje na současný zápis podle `ha_core_version_hint`. Normalizace se uvede v reportu.
 - Šablony Jinja se exportují jako text, protože jsou součástí pravidla. Projdou čističem hodnot a nikdy se nevyhodnocují.
@@ -146,6 +146,7 @@ Každý zástupce má pořadové číslo podle prvního výskytu. Stejná hodnot
 | `<url_1>`, `<ip_1>`, `<mac_1>` | Adresy včetně URL v šablonách |
 | `<email_1>`, `<phone_1>` | Kontakty v textech a cílech |
 | `<webhook_id_1>` | ID webhooku |
+| `<identifier_1>` | MAC, sériové číslo nebo jiný identifikátor zařízení opsaný v názvu či textu. V `entity_id` zůstává, protože bez něj by ID nefungovalo. |
 | `<excluded>` | Odkaz na entitu vyloučenou volbami |
 
 Zástupci jsou platný YAML a v `AGENTS.md` archivu je vysvětlen jejich význam. AI je má v návrzích zachovat a uživatel je doplní z původního pravidla. HA by je jinak mohl uložit jako skutečnou hodnotu, proto `review.html` nevydá YAML s nevyplněným zástupcem ani s uzlem `hai_omitted`.

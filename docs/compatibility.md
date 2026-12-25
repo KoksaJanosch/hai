@@ -2,13 +2,13 @@
 
 [Úvod](../README.md) · [Architektura](design.md) · [Datový kontrakt](export.md#kompatibilita-při-každém-ručním-exportu)
 
-**Stav:** zatím nic neověřeno. Tabulky se plní až na základě testů. Podporu nové verze deklaruj teprve po ověření.
+**Stav:** ověřeno jen na syntetických vstupech podle zdrojového kódu Core, ne na instalaci. Podporu nové verze deklaruj teprve po ověření.
 
 ## Ověřené verze
 
 | HAI | Formát ZIP | Core (nejstarší / nejnovější) | Druh ověření | HA OS / Supervisor | Výsledek |
 |---|---|---|---|---|---|
-| — | 1.0 (návrh) | — | — | — | — |
+| 0.1.0 (prototyp) | 1.0 (návrh) | 2026.12.3 / 2026.12.3 | simulované | — | testy prošly na Linuxu (Python 3.12) a Windows (Python 3.13) |
 
 Druh ověření: `simulované` (syntetické vstupy v testech) nebo `instalace` (oddělená testovací instalace HA OS). Verze HA OS a Supervisoru se uvádějí jen u instalačních testů.
 
@@ -16,9 +16,9 @@ Druh ověření: `simulované` (syntetické vstupy v testech) nebo `instalace` (
 
 | Zdroj | `version` | `minor_version` | Syntetické fixtures (před a po migraci) | Poznámka |
 |---|---|---|---|---|
-| `core.entity_registry` | — | — | — | |
-| `core.device_registry` | — | — | — | |
-| `core.area_registry` | — | — | — | |
+| `core.entity_registry` | 1 | 24 | jen aktuální verze | |
+| `core.device_registry` | 3 | 4 | jen aktuální verze | včetně `child_devices` |
+| `core.area_registry` | 1 | 9 | jen aktuální verze | |
 | `core.floor_registry` | — | — | — | |
 | `core.label_registry` | — | — | — | |
 | `person`, `zone` | — | — | — | |

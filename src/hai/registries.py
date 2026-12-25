@@ -1,0 +1,214 @@
+"""Projection of the entity, device and area registries."""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from dataclasses import dataclass, field
+from typing import Any
+
+from .errors import HaiError
+from .sanitizer import Sanitizer
+
+# Storage key -> tested (version, minor_version) pairs. See docs/compatibility.md.
+SUPPORTED: dict[str, set[tuple[int, int]]] = {
+    "core.entity_registry": {(1, 24)},
+    "core.device_registry": {(3, 4)},
+    "core.area_registry": {(1, 9)},
+}
+
+ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
+SAFE_ID = re.compile(r"[A-Za-z0-9_\-]{1,128}")
+
+# Class C capabilities by domain. Anything else is omitted and counted.
+CAPABILITIES: dict[str, tuple[str, ...]] = {
+    "alarm_control_panel": ("code_arm_required", "code_format"),
+    "climate": ("hvac_modes", "preset_modes", "fan_modes", "swing_modes",
+                "swing_horizontal_modes", "min_temp", "max_temp", "target_temp_step",
+                "min_humidity", "max_humidity"),
+    "event": ("event_types",),
+    "fan": ("preset_modes",),
+    "humidifier": ("min_humidity", "max_humidity", "available_modes"),
+    "input_select": ("options",),
+    "light": ("supported_color_modes", "min_color_temp_kelvin",
+              "max_color_temp_kelvin", "effect_list"),
+    "number": ("min", "max", "step", "mode"),
+    "select": ("options",),
+    "sensor": ("state_class", "options"),
+    "siren": ("available_tones",),
+    "text": ("min", "max", "mode", "pattern"),
+    "vacuum": ("fan_speed_list",),
+    "water_heater": ("min_temp", "max_temp", "operation_list"),
+}
+
+# Registry fields of class S. They are remembered for the leak detector only.
+ENTITY_SECRETS = ("unique_id", "previous_unique_id")
+DEVICE_SECRETS = ("identifiers", "connections", "serial_number", "configuration_url")
+
+
+@dataclass
+class Registries:
+    areas: list[dict[str, Any]]
+    devices: list[dict[str, Any]]
+    entities: list[dict[str, Any]]
+    # Internal joins, never exported.
+    by_registry_id: dict[str, str] = field(default_factory=dict)
+    automation_entities: dict[str, str] = field(default_factory=dict)
+
+
+def registry_items(document: Any, key: str, name: str) -> list[dict[str, Any]]:
+    """Validate the storage envelope and return its items."""
+    source = f".storage/{key}"
+    if not isinstance(document, dict) or document.get("key") != key:
+        raise HaiError("registry_structure", source)
+    version = (document.get("version"), document.get("minor_version"))
+    if version not in SUPPORTED[key]:
+        raise HaiError("registry_version_unsupported", source)
+    data = document.get("data")
+    items = data.get(name) if isinstance(data, dict) else None
+    if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+        raise HaiError("registry_structure", source)
+    return items
+
+
+def _identifier(item: dict[str, Any], key: str, pattern: re.Pattern[str], source: str) -> str:
+    value = item.get(key)
+    if not isinstance(value, str) or not pattern.fullmatch(value):
+        raise HaiError("registry_structure", source)
+    return value
+
+
+def _optional_id(value: Any) -> str | None:
+    return value if isinstance(value, str) and SAFE_ID.fullmatch(value) else None
+
+
+def _compact(item: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in item.items() if v not in (None, [], {})}
+
+
+def _names(values: Any, cleaner: Sanitizer) -> list[str]:
+    items = values if isinstance(values, list) else []
+    return [name for name in map(cleaner.name, items) if name]
+
+
+def _capability(value: Any, cleaner: Sanitizer) -> Any:
+    if isinstance(value, bool) or isinstance(value, (int, float)):
+        return value
+    if isinstance(value, str):
+        return cleaner.name(value)
+    if isinstance(value, list) and all(
+        isinstance(v, (str, int, float)) for v in value
+    ):
+        return [_capability(v, cleaner) for v in value]
+    return None
+
+
+def project_registries(
+    entity_doc: Any,
+    device_doc: Any,
+    area_doc: Any,
+    cleaner: Sanitizer,
+    counts: Counter[str],
+    *,
+    include_disabled: bool = False,
+    exclude_domains: frozenset[str] = frozenset(),
+    exclude_entities: frozenset[str] = frozenset(),
+) -> Registries:
+    """Build new objects from allowed registry fields only."""
+    e_src, d_src, a_src = (f".storage/{key}" for key in SUPPORTED)
+    raw_entities = registry_items(entity_doc, "core.entity_registry", "entities")
+    raw_devices = registry_items(device_doc, "core.device_registry", "devices")
+    raw_children = registry_items(device_doc, "core.device_registry", "child_devices")
+    raw_areas = registry_items(area_doc, "core.area_registry", "areas")
+
+    # Pass 1: IDs, so that cleaning any name already knows every allowed ID.
+    result = Registries([], [], [])
+    exported: list[dict[str, Any]] = []
+    for raw in raw_entities:
+        entity_id = _identifier(raw, "entity_id", ENTITY_ID, e_src)
+        registry_id = _identifier(raw, "id", SAFE_ID, e_src)
+        for key in ENTITY_SECRETS:
+            cleaner.drop_identifier(raw.get(key))
+        domain = entity_id.split(".")[0]
+        if domain in exclude_domains or entity_id in exclude_entities:
+            cleaner.excluded |= {entity_id, registry_id}
+            counts["entities_excluded"] += 1
+            continue
+        cleaner.known_ids |= {entity_id, registry_id}
+        result.by_registry_id[registry_id] = entity_id
+        if domain == "automation" and raw.get("platform") == "automation":
+            result.automation_entities[str(raw.get("unique_id"))] = entity_id
+        if raw.get("disabled_by") and not include_disabled:
+            counts["entities_disabled"] += 1
+            continue
+        exported.append(raw)
+    cleaner.excluded |= exclude_entities
+    for raw in (*raw_devices, *raw_children):
+        cleaner.known_ids.add(_identifier(raw, "id", SAFE_ID, d_src))
+        for key in DEVICE_SECRETS:
+            cleaner.drop_identifier(raw.get(key))
+    for raw in raw_areas:
+        cleaner.known_ids.add(_identifier(raw, "id", SAFE_ID, a_src))
+    cleaner.identifiers -= {i.lower() for i in cleaner.known_ids}
+
+    # Pass 2: projection.
+    for raw in raw_areas:
+        result.areas.append(_compact({
+            "id": raw["id"],
+            "name": cleaner.name(raw.get("name")),
+            "aliases": _names(raw.get("aliases"), cleaner),
+        }))
+    device_areas: dict[str, str | None] = {}
+    for raw in (*raw_devices, *raw_children):
+        area = _optional_id(raw.get("area_id"))
+        device_areas[raw["id"]] = area
+        result.devices.append(_compact({
+            "id": raw["id"],
+            "name": cleaner.name(raw.get("name_by_user") or raw.get("name")),
+            "manufacturer": cleaner.name(raw.get("manufacturer")),
+            "model": cleaner.name(raw.get("model")),
+            "area_id": area,
+            "via_device_id": _optional_id(raw.get("via_device_id")),
+            "parent_device_id": _optional_id(raw.get("parent_device_id")),
+            "entry_type": cleaner.name(raw.get("entry_type")),
+            "disabled": True if raw.get("disabled_by") else None,
+        }))
+    for raw in exported:
+        entity_id = raw["entity_id"]
+        domain = entity_id.split(".")[0]
+        capabilities: dict[str, Any] = {}
+        raw_capabilities = raw.get("capabilities")
+        for key, value in (raw_capabilities or {}).items():
+            clean = None
+            if key in CAPABILITIES.get(domain, ()):
+                clean = _capability(value, cleaner)
+            if clean is None:
+                counts["capabilities_omitted"] += 1
+            else:
+                capabilities[key] = clean
+        device_id = _optional_id(raw.get("device_id"))
+        features = raw.get("supported_features")
+        result.entities.append(_compact({
+            "entity_id": entity_id,
+            "registry_id": raw["id"],
+            "domain": domain,
+            "platform": cleaner.name(raw.get("platform")),
+            "name": cleaner.name(raw.get("name") or raw.get("original_name")),
+            "aliases": _names(raw.get("aliases"), cleaner),
+            "device_id": device_id,
+            "area_id": _optional_id(raw.get("area_id")) or device_areas.get(device_id or ""),
+            "device_class": cleaner.name(
+                raw.get("device_class") or raw.get("original_device_class")
+            ),
+            "unit_of_measurement": cleaner.name(raw.get("unit_of_measurement")),
+            "entity_category": cleaner.name(raw.get("entity_category")),
+            "supported_features": features if isinstance(features, int) and features else None,
+            "translation_key": cleaner.name(raw.get("translation_key")),
+            "capabilities": dict(sorted(capabilities.items())),
+            "disabled": True if raw.get("disabled_by") else None,
+            "hidden": True if raw.get("hidden_by") else None,
+        }))
+    result.areas.sort(key=lambda i: i["id"])
+    result.devices.sort(key=lambda i: i["id"])
+    result.entities.sort(key=lambda i: i["entity_id"])
+    return result
