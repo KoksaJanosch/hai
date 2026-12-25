@@ -5,15 +5,20 @@ from __future__ import annotations
 import argparse
 import sys
 from pathlib import Path
+from typing import Callable
 
 from .errors import HaiError
-from .export import Options, run_export
+from .export import Options, Result, run_export
 
 
-def main(argv: list[str] | None = None) -> int:
+def use_utf8() -> None:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    use_utf8()
     parser = argparse.ArgumentParser(
         prog="hai", description="Jednorázový offline export konfigurace Home Assistantu pro AI."
     )
@@ -30,8 +35,13 @@ def main(argv: list[str] | None = None) -> int:
         args.include_disabled, frozenset(args.exclude_domain), frozenset(args.exclude_entity),
         not args.no_ui_helpers,
     )
+    return execute(lambda: run_export(args.config, args.out, args.state, options))
+
+
+def execute(export: Callable[[], Result]) -> int:
+    """Run an export and print only its counts and codes."""
     try:
-        result = run_export(args.config, args.out, args.state, options)
+        result = export()
     except HaiError as err:
         print(f"Export selhal: {err}. Nový archiv nevznikl.", file=sys.stderr)
         return 1

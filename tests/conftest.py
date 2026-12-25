@@ -86,7 +86,12 @@ class Home:
         ]
         self.child_devices: list[dict[str, Any]] = []
         self.areas = [{"id": "obyvak", "name": "Obývák", "aliases": ["Living room"]}]
-        self.versions = {"entity": (1, 24), "device": (3, 4), "area": (1, 9)}
+        self.floors: list[dict[str, Any]] = []
+        self.labels: list[dict[str, Any]] = []
+        self.persons: list[dict[str, Any]] = []
+        self.zones: list[dict[str, Any]] = []
+        self.versions = {"entity": (1, 24), "device": (3, 4), "area": (1, 9),
+                         "floor": (1, 3), "label": (1, 2)}
         self.rules: str | None = RULES
         self.scripts: str | None = ""
         self.scenes: str | None = ""
@@ -109,6 +114,8 @@ class Home:
         self._registry("entity", {"entities": self.entities, "deleted_entities": []})
         self._registry("device", {"devices": self.devices, "child_devices": self.child_devices})
         self._registry("area", {"areas": self.areas})
+        self._registry("floor", {"floors": self.floors})
+        self._registry("label", {"labels": self.labels})
         for name, text in (("automations", self.rules), ("scripts", self.scripts),
                            ("scenes", self.scenes)):
             if text is not None:
@@ -118,6 +125,8 @@ class Home:
                                              "data": {"entries": self.entries}}}
         documents |= {kind: {"version": 1, "minor_version": 1, "data": {"items": items}}
                       for kind, items in self.stored.items()}
+        documents |= {"person": {"version": 2, "minor_version": 1, "data": {"items": self.persons}},
+                      "zone": {"version": 1, "minor_version": 1, "data": {"items": self.zones}}}
         for key, document in documents.items():
             (self.config / ".storage" / key).write_text(
                 json.dumps({"key": key, **document}), encoding="utf-8")

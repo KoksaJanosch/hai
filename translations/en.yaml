@@ -1,0 +1,13 @@
+configuration:
+  ui_helpers:
+    name: Definitions of UI helpers
+    description: Groups, templates and other helpers. HAI reads a file that also holds credentials of integrations, and takes only listed helper fields from it.
+  include_disabled_entities:
+    name: Include disabled entities
+    description: Also exports entities disabled in Home Assistant.
+  exclude_domains:
+    name: Excluded domains
+    description: For example person or zone, to leave out persons and zones.
+  exclude_entities:
+    name: Excluded entities
+    description: Full IDs such as lock.front_door. References to them in rules become <excluded>.

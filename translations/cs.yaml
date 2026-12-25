@@ -1,0 +1,13 @@
+configuration:
+  ui_helpers:
+    name: Definice pomocníků z UI
+    description: Skupiny, šablony a další pomocníci. HAI kvůli nim čte soubor, ve kterém jsou i přihlašovací údaje integrací, a převezme z něj jen vyjmenovaná pole pomocníků.
+  include_disabled_entities:
+    name: Zahrnout vypnuté entity
+    description: Exportuje i entity, které máš v Home Assistantu vypnuté.
+  exclude_domains:
+    name: Vynechané domény
+    description: Například person nebo zone, když nechceš exportovat osoby a zóny.
+  exclude_entities:
+    name: Vynechané entity
+    description: Celá ID, například lock.vchod. Odkazy na ně v pravidlech nahradí <excluded>.

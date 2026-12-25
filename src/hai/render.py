@@ -31,11 +31,12 @@ Popis konfigurace Home Assistantu pro AI. Neobsahuje aktuální stavy, historii 
 - `context.md`: souhrn, který obvykle stačí vložit do chatu.
 - `automations.yaml`, `scripts.yaml`, `scenes.yaml`: plná pravidla. Přilož je, když je má AI upravovat.
 - `helpers.json`: pomocníci včetně definic skupin a šablon.
+- `persons.json`, `zones.json`: osoby a zóny, bez polohy a souřadnic.
 - `export-report.json`: co bylo vynecháno nebo nahrazeno.
 
 ## Než archiv předáš
 
-- Projdi `context.md`. Obsahuje názvy místností a zařízení, i jména lidí, pokud v nich jsou.
+- Projdi `context.md`. Obsahuje názvy místností, zařízení a zón i jména osob.
 - Nedávej AI zároveň jiný přístup k HA (token, MCP, SSH).
 
 ## Než vložíš návrh do HA
@@ -77,6 +78,8 @@ def _capabilities(entity: dict[str, Any]) -> str:
             continue
         shown = ", ".join(map(str, value)) if isinstance(value, list) else str(value)
         parts.append(f"{key}: {_short(shown, 120)}")
+    if "labels" in entity:
+        parts.append("labels: " + ", ".join(entity["labels"]))
     return "; ".join(parts) or "–"
 
 
@@ -115,6 +118,8 @@ def _target(call: dict[str, Any]) -> str:
             continue
         shown = ", ".join(_short(v) for v in (value if isinstance(value, list) else [value]))
         parts.append(shown if key == "entity_id" else f"{key.removesuffix('_id')} {shown}")
+    if isinstance(merged.get("exclude"), dict):
+        parts.append(f"except {_target({'target': merged['exclude']})}")
     return ", ".join(parts)
 
 
@@ -163,6 +168,8 @@ def _definition(helper: dict[str, Any]) -> str:
     for key, value in helper.items():
         if key in ("kind", "entity_ids", "id", "name", "group_type", "template_type"):
             continue
+        if value is None or value == []:
+            continue
         if key == "additional_options":
             value = "; ".join(f"{k}: {_flat(v)}" for k, v in value.items())
         elif isinstance(value, list) and any(isinstance(v, dict) and "from" not in v for v in value):
@@ -189,6 +196,27 @@ def _flat(value: Any) -> str:
 def _calls(calls: list[dict[str, Any]]) -> str:
     return "; ".join(f"{c['action']} ({_target(c) or 'no target'}{_values(c.get('data'))})"
                      for c in calls) or "–"
+
+
+def _places(registries: Registries, places: dict[str, list[dict[str, Any]]]) -> list[str]:
+    lines = []
+    if registries.floors:
+        lines += ["## Floors", ""] + [
+            f"- {_cell(f.get('name', f['id']))} (`{f['id']}`)"
+            + (f", level {f['level']}" if "level" in f else "") for f in registries.floors] + [""]
+    if registries.labels:
+        lines += ["## Labels", ""] + [
+            f"- {_cell(i.get('name', i['id']))} (`{i['id']}`)" for i in registries.labels] + [""]
+    if places["person"]:
+        lines += ["## Persons", ""] + [
+            f"- {_cell(p.get('name', '–'))}: `{p.get('entity_id', '–')}`, trackers: "
+            + (", ".join(f"`{t}`" for t in p.get("device_trackers") or []) or "none")
+            for p in places["person"]] + [""]
+    if places["zone"]:
+        lines += ["## Zones", "", "`zone.home` always exists. Locations are not exported.", ""] + [
+            f"- {_cell(z.get('name', '–'))}: `{z.get('entity_id', '–')}`"
+            + (" (passive)" if z.get("passive") else "") for z in places["zone"]] + [""]
+    return lines
 
 
 def _more_sections(
@@ -226,6 +254,7 @@ def render_context(
     registries: Registries,
     automations: list[dict[str, Any]],
     names: list[str],
+    places: dict[str, list[dict[str, Any]]],
     helpers: list[dict[str, Any]],
     scripts: dict[str, dict[str, Any]],
     scenes: dict[str, dict[str, Any]],
@@ -246,20 +275,26 @@ def render_context(
         "- If a notification target is missing, ask the user instead of inventing one.",
         "- Full automation YAML is in `automations.yaml`. Ask for it before editing existing automations.",
         "",
+        *_places(registries, places),
         "## Areas",
     ]
     devices = {d["id"]: d.get("name", "") for d in registries.devices}
     groups: dict[str | None, list[dict[str, Any]]] = {a["id"]: [] for a in registries.areas}
     hidden = 0
     for entity in registries.entities:
-        if entity["domain"] in ("automation", "script", "scene"):
+        if entity["domain"] in ("automation", "script", "scene", "person", "zone"):
             continue
         if entity.get("entity_category") or entity.get("hidden"):
             hidden += 1
             continue
         area = entity.get("area_id")
         groups.setdefault(area if area in groups else None, []).append(entity)
-    titles = {a["id"]: f"{a.get('name', a['id'])} (`{a['id']}`)" for a in registries.areas}
+    titles = {
+        a["id"]: f"{a.get('name', a['id'])} (`{a['id']}`)"
+        + (f" · floor `{a['floor_id']}`" if "floor_id" in a else "")
+        + (f" · labels: {', '.join(a['labels'])}" if "labels" in a else "")
+        for a in registries.areas
+    }
     for area, members in groups.items():
         lines += ["", f"### {_cell(titles.get(area or '', 'No area'))}", ""]
         if not members:

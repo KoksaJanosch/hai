@@ -24,7 +24,8 @@ MAX_NODES = 300_000
 #   vars     user-defined names with nested values, cleaned recursively
 #   drop     known frontend metadata, silently omitted
 #   triggers, conditions, actions, target, data, options, threshold, repeat,
-#   choose, blocks, script_fields, scene_entities: nested structures with their own tables
+#   choose, blocks, script_fields, scene_entities, history_settings, polynomial, points:
+#   nested structures with their own tables
 Table = dict[str, str]
 
 
@@ -125,7 +126,11 @@ ACTIONS: dict[str, Table] = {
 REPEAT = _t("count", "for_each", sequence="actions", **{"while": "conditions",
                                                        "until": "conditions"})
 CHOICE = _t("alias", conditions="conditions", sequence="actions")
-TARGET = _t("entity_id", "device_id", "area_id", "floor_id", "label_id")
+TARGET = _t("entity_id", "device_id", "area_id", "floor_id", "label_id", exclude="target")
+# Collapsed sections of helper forms.
+HISTORY_SETTINGS = _t(min_state_duration="duration")
+POLYNOMIAL = _t("degree", data_points="points")
+POINT = _t("uncompensated_value", "compensated_value")
 BLOCK = _t("from", "to", data="vars")
 AT = _t("entity_id", offset="duration")
 DURATION = _t("days", "hours", "minutes", "seconds", "milliseconds")
@@ -337,6 +342,12 @@ class RuleProjector:
             return self._fields(value or {}, OPTIONS)
         if kind == "threshold":
             return self._fields(value, THRESHOLD)
+        if kind == "history_settings":
+            return self._fields(value or {}, HISTORY_SETTINGS)
+        if kind == "polynomial":
+            return self._fields(value or {}, POLYNOMIAL)
+        if kind == "points":
+            return [self._fields(v, POINT) for v in _as_list(value)]
         raise HaiError("internal_error")
 
     def _text(self, value: Any) -> Any:

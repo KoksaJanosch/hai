@@ -1,4 +1,4 @@
-"""Projection of the entity, device and area registries."""
+"""Projection of the entity, device, area, floor and label registries."""
 
 from __future__ import annotations
 
@@ -15,7 +15,11 @@ SUPPORTED: dict[str, set[tuple[int, int]]] = {
     "core.entity_registry": {(1, 24)},
     "core.device_registry": {(3, 4)},
     "core.area_registry": {(1, 9)},
+    "core.floor_registry": {(1, 3)},
+    "core.label_registry": {(1, 2)},
 }
+# A missing or unknown optional registry leaves its section out.
+REQUIRED = ("core.entity_registry", "core.device_registry", "core.area_registry")
 
 ENTITY_ID = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 SAFE_ID = re.compile(r"[A-Za-z0-9_\-]{1,128}")
@@ -51,6 +55,8 @@ class Registries:
     areas: list[dict[str, Any]]
     devices: list[dict[str, Any]]
     entities: list[dict[str, Any]]
+    floors: list[dict[str, Any]] = field(default_factory=list)
+    labels: list[dict[str, Any]] = field(default_factory=list)
     # Internal joins, never exported.
     by_registry_id: dict[str, str] = field(default_factory=dict)
     by_unique_id: dict[tuple[str, str], str] = field(default_factory=dict)
@@ -94,6 +100,11 @@ def _names(values: Any, cleaner: Sanitizer) -> list[str]:
     return [name for name in map(cleaner.name, items) if name]
 
 
+def _ids(values: Any) -> list[str]:
+    items = values if isinstance(values, list) else []
+    return sorted(filter(None, map(_optional_id, items)))
+
+
 def _capability(value: Any, cleaner: Sanitizer) -> Any:
     if isinstance(value, bool) or isinstance(value, (int, float)):
         return value
@@ -110,6 +121,8 @@ def project_registries(
     entity_doc: Any,
     device_doc: Any,
     area_doc: Any,
+    raw_floors: list[dict[str, Any]],
+    raw_labels: list[dict[str, Any]],
     cleaner: Sanitizer,
     counts: Counter[str],
     *,
@@ -118,7 +131,7 @@ def project_registries(
     exclude_entities: frozenset[str] = frozenset(),
 ) -> Registries:
     """Build new objects from allowed registry fields only."""
-    e_src, d_src, a_src = (f".storage/{key}" for key in SUPPORTED)
+    e_src, d_src, a_src, f_src, l_src = (f".storage/{key}" for key in SUPPORTED)
     raw_entities = registry_items(entity_doc, "core.entity_registry", "entities")
     raw_devices = registry_items(device_doc, "core.device_registry", "devices")
     raw_children = registry_items(device_doc, "core.device_registry", "child_devices")
@@ -156,14 +169,31 @@ def project_registries(
             cleaner.drop_identifier(raw.get(key))
     for raw in raw_areas:
         cleaner.known_ids.add(_identifier(raw, "id", SAFE_ID, a_src))
+    for raw in raw_floors:
+        cleaner.known_ids.add(_identifier(raw, "floor_id", SAFE_ID, f_src))
+    for raw in raw_labels:
+        cleaner.known_ids.add(_identifier(raw, "label_id", SAFE_ID, l_src))
     cleaner.identifiers -= {i.lower() for i in cleaner.known_ids}
 
     # Pass 2: projection.
+    for raw in raw_floors:
+        level = raw.get("level")
+        result.floors.append(_compact({
+            "id": raw["floor_id"],
+            "name": cleaner.name(raw.get("name")),
+            "aliases": _names(raw.get("aliases"), cleaner),
+            "level": level if isinstance(level, int) else None,
+        }))
+    for raw in raw_labels:
+        result.labels.append(_compact({
+            "id": raw["label_id"], "name": cleaner.name(raw.get("name"))}))
     for raw in raw_areas:
         result.areas.append(_compact({
             "id": raw["id"],
             "name": cleaner.name(raw.get("name")),
             "aliases": _names(raw.get("aliases"), cleaner),
+            "floor_id": _optional_id(raw.get("floor_id")),
+            "labels": _ids(raw.get("labels")),
         }))
     device_areas: dict[str, str | None] = {}
     for raw in (*raw_devices, *raw_children):
@@ -175,6 +205,7 @@ def project_registries(
             "manufacturer": cleaner.name(raw.get("manufacturer")),
             "model": cleaner.name(raw.get("model")),
             "area_id": area,
+            "labels": _ids(raw.get("labels")),
             "via_device_id": _optional_id(raw.get("via_device_id")),
             "parent_device_id": _optional_id(raw.get("parent_device_id")),
             "entry_type": cleaner.name(raw.get("entry_type")),
@@ -204,6 +235,7 @@ def project_registries(
             "aliases": _names(raw.get("aliases"), cleaner),
             "device_id": device_id,
             "area_id": _optional_id(raw.get("area_id")) or device_areas.get(device_id or ""),
+            "labels": _ids(raw.get("labels")),
             "device_class": cleaner.name(
                 raw.get("device_class") or raw.get("original_device_class")
             ),
@@ -216,6 +248,8 @@ def project_registries(
             "hidden": True if raw.get("hidden_by") else None,
         }))
     result.areas.sort(key=lambda i: i["id"])
+    result.floors.sort(key=lambda i: (i.get("level", 0), i["id"]))
+    result.labels.sort(key=lambda i: i["id"])
     result.devices.sort(key=lambda i: i["id"])
     result.entities.sort(key=lambda i: i["entity_id"])
     return result

@@ -8,22 +8,22 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from . import FORMAT_VERSION, __version__, config_entries
 from .config_entries import HelperEntry, read_helper_entries
 from .errors import HaiError
 from .graph import Graph
-from .helpers import STORAGE, project_helpers, storage_items
+from .helpers import PLACES, STORAGE, project_helpers, project_places, storage_items
 from .publish import build_archive, exclusive_lock, publish, to_json, to_yaml, verify_archive
-from .registries import SUPPORTED, Registries, project_registries
+from .registries import REQUIRED, SUPPORTED, Registries, project_registries, registry_items
 from .render import AGENTS_MD, README_MD, render_context
 from .rules import RuleProjector
 from .safe_fs import SourceReader
 from .sanitizer import Sanitizer
 from .yaml_loader import Unsupported, load_json, load_yaml
 
-NOT_IMPLEMENTED = ("persons", "zones")
+_OPTIONAL = {"floors": "core.floor_registry", "labels": "core.label_registry"}
 _LOST = "helper_definition_missing_"
 
 
@@ -57,8 +57,11 @@ class _Sources:
 
     ha_version: str | None
     registries: list[Any]
+    # Optional lists: floors, labels, person, zone and the helper files that exist.
+    lists: dict[str, list[dict[str, Any]]]
+    # Sections that could not be read: source_missing or unsupported.
+    unread: dict[str, str]
     rules: dict[str, Any]
-    missing: set[str]
     stored: dict[str, list[dict[str, Any]]]
     entries: list[HelperEntry]
     entry_counts: Counter[str]
@@ -69,32 +72,50 @@ def _read(reader: SourceReader, options: Options) -> _Sources:
     ha_version = _version(reader.read(".HA_VERSION"))
     warnings = [] if ha_version else ["ha_version_unknown"]
     registries = []
-    for key in SUPPORTED:
+    for key in REQUIRED:
         source = f".storage/{key}"
         data = reader.read(source)
         if data is None:
             raise HaiError("source_missing", source)
         registries.append(load_json(data, source))
-    rules, missing = {}, set()
+    rules: dict[str, Any] = {}
+    unread: dict[str, str] = {}
     for section in ("automations", "scripts", "scenes"):
         data = reader.read(f"{section}.yaml")
         rules[section] = None if data is None else load_yaml(data, f"{section}.yaml")
         if data is None:
-            missing.add(section)
+            unread[section] = "source_missing"
+        elif isinstance(rules[section], Unsupported):
+            unread[section] = "unsupported"
 
     # An unknown version of an optional source leaves it out and is reported.
+    def optional(name: str, parse: Callable[[Any], Any], section: str | None = None) -> Any:
+        data = reader.read(f".storage/{name}")
+        if data is None:
+            return None
+        try:
+            return parse(load_json(data, f".storage/{name}"))
+        except HaiError as err:
+            if err.code != "registry_version_unsupported":
+                raise
+            warnings.append(f"unsupported_{name.removeprefix('core.')}")
+            if section:
+                unread[section] = "unsupported"
+            return None
+
+    lists: dict[str, list[dict[str, Any]]] = {}
+    for section, key in _OPTIONAL.items():
+        lists[section] = optional(
+            key, lambda d, k=key, s=section: registry_items(d, k, s), section) or []
+    for kind in PLACES:
+        lists[kind] = optional(kind, lambda d, k=kind: storage_items(d, k), f"{kind}s") or []
     stored: dict[str, list[dict[str, Any]]] = {}
     entries: list[HelperEntry] = []
     entry_counts: Counter[str] = Counter()
     for kind in STORAGE:
-        data = reader.read(f".storage/{kind}")
-        if data is not None:
-            try:
-                stored[kind] = storage_items(load_json(data, f".storage/{kind}"), kind)
-            except HaiError as err:
-                if err.code != "registry_version_unsupported":
-                    raise
-                warnings.append(f"unsupported_{kind}")
+        items = optional(kind, lambda d, k=kind: storage_items(d, k))
+        if items is not None:
+            stored[kind] = items
     if options.ui_helpers:
         data = reader.read(config_entries.SOURCE)
         if data is not None:
@@ -104,7 +125,8 @@ def _read(reader: SourceReader, options: Options) -> _Sources:
                 if err.code != "registry_version_unsupported":
                     raise
                 warnings.append("unsupported_config_entries")
-    return _Sources(ha_version, registries, rules, missing, stored, entries, entry_counts, warnings)
+    return _Sources(
+        ha_version, registries, lists, unread, rules, stored, entries, entry_counts, warnings)
 
 
 def _named(
@@ -143,12 +165,18 @@ def build(
         counts = Counter(sources.entry_counts)
         cleaner.counts.clear()
         registries = project_registries(
-            *sources.registries, cleaner, counts,
+            *sources.registries, sources.lists["floors"], sources.lists["labels"],
+            cleaner, counts,
             include_disabled=options.include_disabled,
             exclude_domains=options.exclude_domains,
             exclude_entities=options.exclude_entities,
         )
         projector = RuleProjector(cleaner, counts)
+        places = {
+            kind: [] if kind in options.exclude_domains else project_places(
+                sources.lists[kind], kind, registries, cleaner, projector, counts)
+            for kind in PLACES
+        }
         helpers = project_helpers(
             sources.stored, sources.entries, registries, cleaner, projector, counts)
         raw_scripts = projector.scripts(readable["scripts"])
@@ -163,6 +191,8 @@ def build(
     kept_scripts = {k: v for k, v in raw_scripts.items() if any(v is r for _, r in scripts)}
     graph = Graph(registries)
     graph.know_groups(helpers)
+    for person in places["person"]:
+        graph.add_person(person)
     for helper in helpers:
         graph.add_helper(helper)
     for name, rule in automations:
@@ -174,22 +204,19 @@ def build(
     dependencies = graph.result()
 
     contents = {
-        "areas": registries.areas, "devices": registries.devices, "entities": registries.entities,
+        "floors": registries.floors, "areas": registries.areas, "labels": registries.labels,
+        "persons": places["person"], "zones": places["zone"],
+        "devices": registries.devices, "entities": registries.entities,
         "helpers": helpers, "automations": automations, "scripts": scripts, "scenes": scenes,
         "dependencies": dependencies["edges"],
     }
     sections = {name: "included" if value else "empty" for name, value in contents.items()}
-    limitations = ["Not exported in this version: persons, zones, floors and labels."]
-    for name in ("automations", "scripts", "scenes"):
-        if name in sources.missing:
-            sections[name] = "source_missing"
-        elif isinstance(sources.rules[name], Unsupported):
-            sections[name] = "unsupported"
-        else:
-            continue
+    limitations = []
+    for name, state in sources.unread.items():
+        sections[name] = state
         limitations.append(f"{name.capitalize()} could not be read. They may exist elsewhere.")
-        warnings.append(f"{name}_{sections[name]}")
-    sections.update(dict.fromkeys(NOT_IMPLEMENTED, "unsupported"))
+        if name in sources.rules:
+            warnings.append(f"{name}_{state}")
 
     lost = {k.removeprefix(_LOST): v for k, v in counts.items() if k.startswith(_LOST)}
     if lost:
@@ -213,14 +240,18 @@ def build(
         "README.md": README_MD,
         "context.md": render_context(
             registries, [r for _, r in automations], [n for n, _ in automations],
-            helpers, dict(scripts), dict(scenes), dependencies, sources.ha_version, limitations),
+            places, helpers, dict(scripts), dict(scenes), dependencies, sources.ha_version, limitations),
         "system.json": to_json({
             "format_version": FORMAT_VERSION, "hai_version": __version__, "run_id": run_id,
             "exported_at": now.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
             "profile": "standard", "ha_core_version_hint": sources.ha_version,
             "sections": [k for k, v in sections.items() if v == "included"],
         }),
+        "floors.json": to_json(registries.floors),
         "areas.json": to_json(registries.areas),
+        "labels.json": to_json(registries.labels),
+        "persons.json": to_json(places["person"]),
+        "zones.json": to_json(places["zone"]),
         "devices.json": to_json(registries.devices),
         "entities.json": to_json(registries.entities),
         "helpers.json": to_json(helpers),

@@ -4,7 +4,17 @@
 
 HAI umožní používat AI při nastavování chytré domácnosti, aniž by AI získala přístup k Home Assistantu. Na tvůj pokyn vytvoří jednorázový balíček s popisem konfigurace: místnosti, zařízení a jejich schopnosti, entity, automatizace, skripty, scény a pomocníky. Balíček předáš modelu, který podle něj navrhne konkrétní YAML. Ten pak sám zkontroluješ a vložíš do HA.
 
-**Stav projektu** — offline prototyp ověřený jen na syntetických datech. Exportuje entity, zařízení, oblasti, automatizace, skripty, scény, pomocníky včetně skupin a šablon z UI a graf vazeb. Osoby, zóny, patra a štítky zatím chybí. Aplikaci pro HA OS ještě nelze nainstalovat.
+**Stav projektu** — experimentální verze 0.2.0. Export je vyzkoušený na smyšlené domácnosti vytvořené ve skutečném HA Core 2026.12.2. Instalace přes HA OS zatím ověřená není, viz [kompatibilita](docs/compatibility.md).
+
+## Instalace
+
+Potřebuješ Home Assistant OS na Intel/AMD nebo 64bitovém ARM (Raspberry Pi 4 a 5, Home Assistant Green).
+
+1. V HA otevři **Nastavení → Aplikace → Obchod s aplikacemi**.
+2. Vpravo nahoře v nabídce **⋮** zvol **Repozitáře** a přidej `https://github.com/KoksaJanosch/hai`.
+3. Najdi **HAI**, klikni na **Instalovat** a potom na **Spustit**.
+
+Použití, volby a chybové kódy popisuje [návod](DOCS.md).
 
 ## Vývoj a testy
 
@@ -16,7 +26,7 @@ python -m pytest -q
 python -m hai --config <složka s konfigurací> --out <výstup> --state <složka pro zámek>
 ```
 
-Prototyp spouštěj jen nad syntetickými daty.
+Při vývoji používej jen syntetická data. Obraz aplikace sestaví `docker build .` a manifest je v `config.yaml`.
 
 ## K čemu to je
 
@@ -57,6 +67,7 @@ Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/securi
 
 ## Dokumentace
 
+- [Návod k aplikaci](DOCS.md) a [změny](CHANGELOG.md)
 - [Rozhodnutí, architektura a plán](docs/design.md)
 - [Bezpečnostní model a třídy dat](docs/security.md)
 - [Datový kontrakt a formát exportu](docs/export.md)

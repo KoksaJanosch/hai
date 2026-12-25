@@ -1,0 +1,4 @@
+# Runtime dependency of the app image. Hashes: musllinux wheels for Python 3.13, x86_64 and aarch64.
+PyYAML==6.0.2 \
+    --hash=sha256:68ccc6023a3400877818152ad9a1033e3db8625d899c72eacb5a668902e4d652 \
+    --hash=sha256:41e4e3953a79407c794916fa277a82531dd93aad34e29c2a514c2c0c5fe971cc

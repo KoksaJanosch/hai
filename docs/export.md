@@ -2,7 +2,7 @@
 
 [Úvod](../README.md) · [Architektura](design.md) · [Bezpečnostní model](security.md) · [Kompatibilita](compatibility.md) · [Pokyny agentům](../AGENTS.md)
 
-Návrh formátu `1.0`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat C (Configuration), P (Personal), S (Secrets) a L (Live) definuje [bezpečnostní model](security.md#třídy-dat).
+Formát `1.1`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat C (Configuration), P (Personal), S (Secrets) a L (Live) definuje [bezpečnostní model](security.md#třídy-dat).
 
 ## Obsah archivu
 
@@ -15,7 +15,7 @@ Názvy položek jsou pevné. Nepoužívej uživatelské názvy cest, komentáře
 | `context.md` | Souhrn pro chat: místnosti → zařízení → entity se schopnostmi, přehled automatizací včetně pevně daných hodnot akcí, pomocníci, varování a stručné pokyny k tvaru návrhů. Generovaný jen z filtrovaného modelu. |
 | `system.json` | Verze formátu a exportéru, náhodné ID běhu, čas exportu UTC, profil, zahrnuté sekce, `ha_core_version_hint`. |
 | `export-report.json` | Počty zahrnutí, vynechání a náhrad podle kódu důvodu, neúplnosti, varování kompatibility, odhad tokenů podle souboru. Bez původních řetězců. |
-| `areas.json` | Oblasti, patra a štítky. |
+| `floors.json`, `areas.json`, `labels.json` | Patra, oblasti a štítky. |
 | `devices.json` | Zařízení s oblastí a výrobcem a modelem. |
 | `entities.json` | Entity se schopnostmi a vazbou na zařízení a oblast. |
 | `persons.json`, `zones.json` | Osoby a zóny bez polohy. |
@@ -73,9 +73,13 @@ Entity bez záznamu v registru (YAML bez `unique_id`) se v reportu vykážou jak
 | Objekt | Exportovaná pole | Vynechaná pole |
 |---|---|---|
 | Zařízení | `id`, `name` (uživatelský, jinak výchozí), `manufacturer`, `model`, `area_id`, `labels`, `via_device_id`, `parent_device_id`, `entry_type`, `disabled` | `identifiers`, `connections`, `serial_number`, `configuration_url`, `hw_version`, `sw_version`, `config_entries` |
-| Oblast, patro, štítek | `id`, `name`, `aliases`, `floor_id`, `level`, `labels` | `picture`, popisy štítků |
-| Osoba | `id`, `name`, entity sledovačů | `user_id`, `picture` |
-| Zóna | `id`, `name`, `passive` | `latitude`, `longitude`, `radius` |
+| Oblast | `id`, `name`, `aliases`, `floor_id`, `labels` | `picture`, `icon`, entity teploty a vlhkosti |
+| Patro | `id`, `name`, `aliases`, `level` | `icon` |
+| Štítek | `id`, `name` | `description`, `color`, `icon` |
+| Osoba | `entity_id`, `id`, `name`, `device_trackers` | `user_id`, `picture` |
+| Zóna | `entity_id`, `id`, `name`, `passive` | `latitude`, `longitude`, `radius`, `icon` |
+
+Souřadnice zón si čistič během běhu pamatuje a nahradí je, i když je někdo opsal do šablony. Osoby a zóny z YAML se neexportují. Vynechá je volba `exclude_domains: [person, zone]`.
 
 Výrobce a model jsou užitečné pro návrhy, ale umožňují cílit na známé zranitelnosti.
 
@@ -99,12 +103,26 @@ Skupiny, šablony a další pomocníci vytvoření v UI jsou v `core.config_entr
 | `threshold` | `name`, `entity_id`, `lower`, `upper`, `hysteresis` |
 | `derivative` | `name`, `source`, `round`, `time_window`, `unit_prefix`, `unit_time`, `max_sub_interval` |
 | `min_max` | `name`, `entity_ids`, `type`, `round_digits` |
+| `compensation` | `name`, `entity_id`, `attribute`, `lower_limit`, `upper_limit`, `precision`, `device_class`, `state_class`, `unit_of_measurement`, z `polynomial_config` jen `degree` a `data_points` |
+| `filter` | `name`, `entity_id`, `filter`, `precision`, `radius`, `time_constant`, `lower_bound`, `upper_bound`, `type`, `window_size` |
+| `generic_hygrostat` | `name`, `device_class`, `target_sensor`, `humidifier`, `dry_tolerance`, `wet_tolerance`, `min_cycle_duration` |
+| `generic_thermostat` | `name`, `heater`, `target_sensor`, `ac_mode`, `cold_tolerance`, `hot_tolerance`, `min_temp`, `max_temp`, `precision`, `target_temp_step`, `*_temp` předvoleb, `min_cycle_duration`, `max_cycle_duration`, `cycle_cooldown`, `keep_alive` |
+| `history_stats` | `name`, `entity_id`, `state`, `type`, `start`, `end`, `duration`, `state_class`, z `additional_settings` jen `min_state_duration` |
+| `integration` | `name`, `source`, `method`, `round`, `unit_prefix`, `unit_time`, `device_class`, `max_sub_interval` |
+| `mold_indicator` | `name`, `indoor_temp_sensor`, `indoor_humidity_sensor`, `outdoor_temp_sensor`, `calibration_factor` |
+| `random` | `name`, `entity_type`, `minimum`, `maximum`, `device_class`, `unit_of_measurement` |
+| `statistics` | `name`, `entity_id`, `state_characteristic`, `sampling_size`, `max_age`, `keep_last_sample`, `percentile`, `precision` |
+| `switch_as_x` | `entity_id`, `target_domain`, `invert` |
+| `tod` | `name`, `after_time`, `before_time` |
+| `trend` | `name`, `entity_id`, `attribute`, `invert`, `max_samples`, `min_samples`, `min_gradient`, `sample_duration` |
+
+Pomocník `otp` se záměrně nečte, protože jeho nastavení obsahuje tajný klíč. Zůstává vidět jako entita bez definice.
 
 V `helpers.json` je druh pomocníka v poli `kind` a jeho entity v `entity_ids`. Zdrojové entity `min_max` jsou proto v `source_entities`. Pole šablon podle `template_type` určuje tabulka `TEMPLATES` v `src/hai/config_entries.py`.
 
 Šablony procházejí čističem hodnot. Akce v šablonách (např. `turn_on`, `set_value`) mají stejnou projekci jako akce automatizací. U `template_type` `image`, `device_tracker` a `update` se exportuje jen typ a název, protože definice obsahuje URL nebo polohu.
 
-Členové skupin a entity v šablonách tvoří v grafu vztah `reads`, akce vztah `writes`. Zápis do skupiny se rozbalí na členy s příznakem `via`.
+Členové skupin a entity v šablonách tvoří v grafu vztah `reads`, akce vztah `writes`. Zápis do skupiny se rozbalí na členy s příznakem `via`. `generic_thermostat`, `generic_hygrostat` a `switch_as_x` svou cílovou entitu samy ovládají, proto k ní mají vztah `writes`.
 
 Pomocníci jiných typů a všichni při `ui_helpers: false` zůstávají vidět jako entity. Report uvede počet chybějících definic podle `platform` z registru entit.
 
@@ -136,7 +154,7 @@ Exportuje se `id`, `name` a pro každou entitu jen cílové atributy podle domé
  "writers":{"climate.bathroom_trv_1":["automation.bathroom_boost","automation.night_mode"]}}
 ```
 
-Vztahy: `triggered_by`, `reads` (podmínka, šablona), `writes` (akce), `calls` (skript, scéna, automatizace), `targets_area`, `targets_device`, `targets_label`. Cíle přes oblast, zařízení a štítek se rozbalí na entity s příznakem `via`. Dynamický cíl má `target: null` a důvod bez původního výrazu. Více zapisovatelů na jednu entitu znamená možný konflikt. Graf nedokazuje skutečné pořadí ani použití.
+Vztahy: `triggered_by`, `reads` (podmínka, šablona), `writes` (akce), `calls` (skript, scéna, automatizace). Cíle přes patro, oblast, zařízení a štítek se rozbalí na entity s příznakem `via` podle pravidel HA: skryté entity se vynechají a diagnostické zasáhne jen jejich vlastní štítek. Entity z bloku `exclude` se odečtou. Neznámé patro nebo štítek má `target: null`. Dynamický cíl má `target: null` a důvod bez původního výrazu. Více zapisovatelů na jednu entitu znamená možný konflikt. Graf nedokazuje skutečné pořadí ani použití.
 
 ### Zástupci
 
@@ -183,17 +201,6 @@ Statický text `AGENTS.md` v archivu musí příjemci sdělit:
 ## Volby aplikace
 
 ```yaml
-sections:
-  devices: true
-  areas: true
-  entities: true
-  persons: true
-  zones: true
-  helpers: true
-  automations: true
-  scripts: true
-  scenes: true
-  dependencies: true
 ui_helpers: true           # definice skupin, šablon aj. z core.config_entries
 include_disabled_entities: false
 exclude_domains: []

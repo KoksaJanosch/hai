@@ -21,7 +21,8 @@ ARCHIVE_NAME = "hai-context.zip"
 MAX_ARCHIVE = 64 * 1024 * 1024
 ENTRIES = (
     "AGENTS.md", "README.md", "context.md", "system.json", "export-report.json",
-    "areas.json", "devices.json", "entities.json", "helpers.json",
+    "floors.json", "areas.json", "labels.json", "devices.json", "entities.json",
+    "persons.json", "zones.json", "helpers.json",
     "automations.yaml", "scripts.yaml", "scenes.yaml", "dependencies.json",
 )
 STATIC = {"AGENTS.md", "README.md"}
@@ -81,6 +82,10 @@ def verify_archive(data: bytes, files: dict[str, str], cleaner: Sanitizer) -> No
         if name not in STATIC and cleaner.find_leak(text):
             raise HaiError("leak_detected")
     areas = {a["id"] for a in parsed.get("areas.json", [])}
+    floors = {f["id"] for f in parsed.get("floors.json", [])}
+    # References to floors stay when their optional registry could not be read.
+    if floors and any(a.get("floor_id") not in floors | {None} for a in parsed["areas.json"]):
+        raise HaiError("archive_inconsistent")
     devices = {d["id"] for d in parsed.get("devices.json", [])}
     for item in (*parsed.get("devices.json", []), *parsed.get("entities.json", [])):
         if item.get("area_id") not in areas | {None} or item.get("device_id") not in devices | {None}:

@@ -29,11 +29,15 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 | 2026-12-25 | **`review.html` se dodává mimo archiv pro AI.** `changes.yaml` nese otisk výchozího exportu. Upřesňuje rozhodnutí o náhledu změn. | Agent s právem zápisu do rozbaleného archivu by mohl upravit nástroj, který ho má kontrolovat. Otisk odhalí návrh vytvořený nad jiným exportem. |
 | 2026-12-25 | **Před kódem proběhne krok 0 na syntetické domácnosti.** Zařízení a oblasti se přesouvají do prototypu. | Levně ověří, zda formát AI stačí. Bez oblastí nelze otestovat základní scénář s obývákem. |
 
+| 2026-12-25 | **Osoby, zóny, patra, štítky a zbylí pomocníci z UI se exportují** podle [projekce polí](export.md#projekce-polí). `otp` se vynechává. | Vlastník požádal o doplnění chybějících částí. Poloha, účty a obrázky osob zůstávají zakázané. Definice `otp` obsahuje tajný klíč. |
+| 2026-12-25 | **Repozitář je zároveň repozitářem aplikací HA.** Manifest a `Dockerfile` jsou v kořeni a obraz sestaví Supervisor u uživatele. | Vlastník chce repozitář zveřejnit. Není potřeba registr obrazů ani účet navíc. Základní obraz a PyYAML jsou připnuté otiskem. |
+| 2026-12-25 | **Podporuje se amd64 i aarch64.** | Kód nezávisí na architektuře a základní obraz existuje pro obě. |
+
 ## Technická rozhodnutí pro první verzi
 
 | Volba | Důvod a důsledek |
 |---|---|
-| Jednorázová aplikace HA OS v Pythonu | Oddělený proces mimo HA Core, po skončení nezůstává služba. První cílová architektura je amd64. |
+| Jednorázová aplikace HA OS v Pythonu | Oddělený proces mimo HA Core, po skončení nezůstává služba. |
 | Lokální čtení vyjmenovaných souborů | Bez tokenů, REST, WebSocket, MCP a dotazů na živé stavy. Registry jsou interní formát HA, proto se ověřuje verze i struktura. |
 | Nový datový model s povolenými poli | Žádné kopírování vstupních souborů. Neznámé pole se do výstupu nedostane. Projekce jsou deklarativní tabulky (typ → pole → třída → pravidlo). |
 | ZIP s JSON, YAML a Markdown v UTF-8 | Ruční kontrola a přenos. Deterministický obsah (seřazené klíče, pevné časy položek) kromě ID a času běhu. |
@@ -42,26 +46,13 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 
 ### Oprávnění a spuštění
 
-Návrh části manifestu aplikace. Klíče a jejich chování před vydáním ověř podle aktuální [reference manifestu](https://contributors.home-assistant.io/apps/reference/configuration/) na podporované verzi Supervisoru.
-
-```yaml
-startup: once
-boot: manual_only
-homeassistant_api: false
-hassio_api: false
-host_network: false
-map:
-  - type: homeassistant_config
-    read_only: true
-  - type: share
-    read_only: false
-```
+Manifest je v [`config.yaml`](../config.yaml). Aplikace se nikdy nespouští sama (`startup: once`, `boot: manual_only`), nemá přístup k API HA ani Supervisoru a konfiguraci má připojenou jen pro čtení. Testy hlídají, že tato oprávnění nikdo nerozšíří.
 
 Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do `/share/ha-ai/`, zámek a dočasná data do soukromého `/data`. Nepovolovat privilegovaný režim, Docker socket, přístup k zařízením ani zveřejněné porty. Žádná telemetrie, aktualizace ani stahování za běhu.
 
 **Hranice důvěry.** Připojení konfigurace pouze pro čtení chrání před zápisem, ale aplikace technicky vidí i tajné soubory. Ochranu proto zajišťuje kód exportéru, který zakázané soubory neotevírá, a testy, které to dokazují. Výjimkou je `core.config_entries`, kde ochranu zajišťuje oddělený modul s allowlistem typů a polí. Vypnutí hostitelské sítě samo nezablokuje odchozí provoz. Možnost síťové izolace ověř na cílovém systému zvlášť. K share mohou mít přístup další aplikace a uživatelé Samby.
 
-**Spuštění.** Pro první test stačí tlačítko Start v detailu aplikace. Pro Lovelace použij tlačítko volající akci Supervisoru pro start aplikace. Přesný název akce (dříve `hassio.addon_start`) a identifikátor aplikace ověř ve vývojářských nástrojích HA. Akci volá HA, exportér Supervisor API nepotřebuje. Přijetí požadavku nepotvrzuje úspěšný export, výsledek ukazuje log aplikace a ID běhu v archivu.
+**Spuštění.** Pro první test stačí tlačítko Start v detailu aplikace. Pro Lovelace slouží akce `hassio.app_start` (dříve `hassio.addon_start`), viz [návod](../DOCS.md#tlačítko-na-nástěnce). Akci volá HA, exportér Supervisor API nepotřebuje. Přijetí požadavku nepotvrzuje úspěšný export, výsledek ukazuje log aplikace a ID běhu v archivu.
 
 ### Průběh jednoho běhu
 
@@ -89,7 +80,7 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 | `render` | `context.md`, `AGENTS.md`, `README.md` archivu |
 | `validate` | Schémata výstupu, detektor úniků, kontrola konzistence |
 | `publish` | ZIP v paměti, atomické nahrazení, zámek |
-| `cli` | Vstupní bod, volby, bezpečné kódy chyb |
+| `cli`, `app` | Vstupní body pro vývoj a pro aplikaci HA, volby, bezpečné kódy chyb |
 
 ## Pořadí práce
 
@@ -103,7 +94,6 @@ Před vydáním doplnit otestované verze HA a registrů do [tabulky kompatibili
 
 ## Otevřené otázky
 
-- **Další typy pomocníků z UI.** Například `generic_thermostat`, `history_stats`, `statistics` nebo `trend`. Každý typ vyžaduje vlastní tabulku polí a testy.
 - **YAML konfigurace mimo standardní soubory.** Packages a `!include_dir_*` v `configuration.yaml`. Varianta: číst z `configuration.yaml` jen klíče nejvyšší úrovně a typy tagů bez hodnot a vykázat nepodporované zdroje.
 - **Dashboardy.** Užitečné pro požadavky na Lovelace, ale obsahují URL, obrázky a volné texty. Jen se samostatnou projekcí a ve výchozím stavu vypnuté.
 - **Vývoj na Windows.** Bezpečné otevírání souborů stojí na POSIX funkcích. Testy symlinků a souběhu poběží v Linuxu (WSL, kontejner, CI). Na Windows se výslovně přeskočí.

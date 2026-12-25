@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
-from .config_entries import HelperEntry
+from .config_entries import HELPERS, HelperEntry
 from .errors import HaiError
 from .registries import SAFE_ID, Registries
 from .rules import RuleProjector, Table, _t
@@ -26,14 +26,19 @@ STORAGE: dict[str, Table] = {
     "timer": _t("restore", duration="duration"),
     "schedule": dict.fromkeys(_DAYS, "blocks"),
 }
-STORAGE_VERSIONS = {name: {(1, 1)} for name in STORAGE} | {"input_select": {(1, 1), (1, 2)}}
+# People and places. Coordinates, accounts and pictures are never exported.
+PLACES: dict[str, Table] = {
+    "person": _t("id", "name", "device_trackers", user_id="drop", picture="drop"),
+    "zone": _t("id", "name", "passive", latitude="drop", longitude="drop", radius="drop",
+               icon="drop"),
+}
+STORAGE_VERSIONS = {name: {(1, 1)} for name in STORAGE} | {
+    "input_select": {(1, 1), (1, 2)}, "person": {(2, 1)}, "zone": {(1, 1)}}
 _BASE = _t("id", "name", icon="drop")
 
 # Helper integrations whose definition may be missing from the export.
 HELPER_PLATFORMS = (
-    *STORAGE, "group", "template", "utility_meter", "threshold", "derivative", "min_max",
-    "filter", "generic_hygrostat", "generic_thermostat", "history_stats", "integration",
-    "mold_indicator", "random", "statistics", "switch_as_x", "tod", "trend",
+    *STORAGE, *HELPERS, "template", "otp",
 )
 
 
@@ -53,6 +58,33 @@ def storage_items(document: Any, kind: str) -> list[dict[str, Any]]:
     return items
 
 
+def _allow_id(cleaner: Sanitizer, value: str) -> None:
+    if SAFE_ID.fullmatch(value):
+        cleaner.known_ids.add(value)
+        cleaner.identifiers.discard(value.lower())
+
+
+def project_places(
+    items: list[dict[str, Any]], kind: str, registries: Registries, cleaner: Sanitizer,
+    projector: RuleProjector, counts: Counter[str],
+) -> list[dict[str, Any]]:
+    """Build persons or zones without anything that tells where they are."""
+    result = []
+    for raw in items:
+        cleaner.drop_identifier(raw.get("user_id"))
+        for key in ("latitude", "longitude"):
+            if isinstance(raw.get(key), (int, float)):
+                cleaner.drop_identifier(str(abs(raw[key])))
+        entity = registries.by_unique_id.get((kind, raw["id"]))
+        if entity in registries.skipped:
+            counts[f"{kind}s_skipped"] += 1
+            continue
+        _allow_id(cleaner, raw["id"])
+        head = {"entity_id": entity} if entity else {}
+        result.append({**head, **projector.fields(raw, PLACES[kind], f".storage/{kind}")})
+    return sorted(result, key=lambda i: (i.get("entity_id", ""), str(i.get("name"))))
+
+
 def project_helpers(
     stored: dict[str, list[dict[str, Any]]],
     entries: list[HelperEntry],
@@ -69,9 +101,7 @@ def project_helpers(
             if entity in registries.skipped:
                 counts["helpers_skipped"] += 1
                 continue
-            if SAFE_ID.fullmatch(raw["id"]):
-                cleaner.known_ids.add(raw["id"])
-                cleaner.identifiers.discard(raw["id"].lower())
+            _allow_id(cleaner, raw["id"])
             head = {"kind": kind, "entity_ids": [entity] if entity else []}
             result.append({**head, **projector.fields(raw, {**_BASE, **STORAGE[kind]},
                                                       f".storage/{kind}")})

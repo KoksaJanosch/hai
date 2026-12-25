@@ -82,7 +82,36 @@ def test_every_ui_helper_type_is_exported(home):
                        "time_window": {"minutes": 5}, "unit_time": "h"},
         "min_max": {"name": "Průměr", "entity_ids": ["sensor.a", "sensor.b"], "type": "mean",
                     "round_digits": 2},
+        "compensation": {"name": "Kalibrace", "entity_id": "sensor.a", "precision": 2,
+                         "upper_limit": False, "lower_limit": False, "polynomial_config": {
+                             "degree": 1, "data_points": [
+                                 {"uncompensated_value": 0, "compensated_value": 1.5}]}},
+        "filter": {"name": "Hladká", "entity_id": "sensor.a", "filter": "time_simple_moving_average",
+                   "type": "last", "window_size": {"minutes": 5}, "precision": 2},
+        "generic_hygrostat": {"name": "Hygrostat", "device_class": "humidifier",
+                              "target_sensor": "sensor.vlhkost", "humidifier": "switch.mlha",
+                              "dry_tolerance": 3, "wet_tolerance": 3},
+        "generic_thermostat": {"name": "Termostat", "heater": "switch.topidlo", "ac_mode": False,
+                               "target_sensor": "sensor.teplota", "cold_tolerance": 0.3,
+                               "hot_tolerance": 0.3, "min_cycle_duration": {"minutes": 5},
+                               "away_temp": 17},
+        "history_stats": {"name": "Doba", "entity_id": "switch.topidlo", "state": ["on"],
+                          "type": "time", "start": "{{ today_at() }}", "end": "{{ now() }}",
+                          "additional_settings": {"min_state_duration": {"minutes": 1}}},
+        "integration": {"name": "Energie", "source": "sensor.vykon", "method": "trapezoidal",
+                        "round": 2, "unit_prefix": "k", "unit_time": "h"},
+        "mold_indicator": {"name": "Plíseň", "indoor_temp_sensor": "sensor.a",
+                           "indoor_humidity_sensor": "sensor.vlhkost",
+                           "outdoor_temp_sensor": "sensor.b", "calibration_factor": 2.0},
+        "random": {"name": "Kostka", "entity_type": "sensor", "minimum": 1, "maximum": 6},
+        "statistics": {"name": "Statistika", "entity_id": "sensor.a", "sampling_size": 20,
+                       "state_characteristic": "mean", "max_age": {"hours": 1},
+                       "keep_last_sample": False, "percentile": 50, "precision": 2},
+        "switch_as_x": {"entity_id": "switch.mlha", "invert": False, "target_domain": "light"},
+        "tod": {"name": "Večer", "after_time": "18:00:00", "before_time": "22:00:00"},
+        "trend": {"name": "Roste", "entity_id": "sensor.a", "invert": False},
     }
+    assert set(samples) == set(HELPERS) - {"group"}
     for kind, options in samples.items():
         assert set(options) <= set(HELPERS[kind])
         add_ui(home, kind, f"sensor.{kind}", options)
@@ -92,6 +121,18 @@ def test_every_ui_helper_type_is_exported(home):
     assert helpers["min_max"]["type"] == "mean"
     assert helpers["min_max"]["source_entities"] == ["sensor.a", "sensor.b"]
     assert helpers["derivative"]["time_window"] == {"minutes": 5}
+    assert "hai_omitted" not in files["helpers.json"]
+    assert helpers["compensation"]["polynomial_config"]["data_points"][0]["compensated_value"] == 1.5
+    assert helpers["history_stats"]["additional_settings"] == {"min_state_duration": {"minutes": 1}}
+    found = edges(files)
+    for source, relation, target in (
+        ("generic_thermostat", "writes", "switch.topidlo"),
+        ("generic_thermostat", "reads", "sensor.teplota"),
+        ("generic_hygrostat", "writes", "switch.mlha"),
+        ("switch_as_x", "writes", "switch.mlha"), ("mold_indicator", "reads", "sensor.b"),
+        ("history_stats", "reads", "switch.topidlo"), ("trend", "reads", "sensor.a"),
+    ):
+        assert (f"sensor.{source}", relation, target, None) in found
     assert ("sensor.min_max", "reads", "sensor.b", None) in edges(files)
     assert ("sensor.utility_meter", "reads", "sensor.energie", None) in edges(files)
 

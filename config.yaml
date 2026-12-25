@@ -1,0 +1,34 @@
+name: HAI
+version: "0.2.0"
+slug: hai
+description: Jednorázový offline export konfigurace pro AI, bez hesel, stavů a historie
+url: https://github.com/KoksaJanosch/hai
+arch:
+  - amd64
+  - aarch64
+stage: experimental
+# Runs only when started by hand and stops when the export is finished.
+startup: once
+boot: manual_only
+# No access to Home Assistant, the Supervisor or the host.
+homeassistant_api: false
+hassio_api: false
+supervisor_api_tcp: false
+host_network: false
+map:
+  - type: homeassistant_config
+    read_only: true
+  - type: share
+    read_only: false
+options:
+  ui_helpers: true
+  include_disabled_entities: false
+  exclude_domains: []
+  exclude_entities: []
+schema:
+  ui_helpers: bool
+  include_disabled_entities: bool
+  exclude_domains:
+    - match(^[a-z0-9_]+$)
+  exclude_entities:
+    - match(^[a-z0-9_]+\.[a-z0-9_]+$)
