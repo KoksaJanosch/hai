@@ -23,9 +23,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--include-disabled", action="store_true", help="exportovat i vypnuté entity")
     parser.add_argument("--exclude-domain", action="append", default=[], metavar="DOMÉNA")
     parser.add_argument("--exclude-entity", action="append", default=[], metavar="ENTITA")
+    parser.add_argument("--no-ui-helpers", action="store_true",
+                        help="nečíst definice skupin, šablon aj. z core.config_entries")
     args = parser.parse_args(argv)
     options = Options(
-        args.include_disabled, frozenset(args.exclude_domain), frozenset(args.exclude_entity)
+        args.include_disabled, frozenset(args.exclude_domain), frozenset(args.exclude_entity),
+        not args.no_ui_helpers,
     )
     try:
         result = run_export(args.config, args.out, args.state, options)

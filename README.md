@@ -4,7 +4,7 @@
 
 HAI umožní používat AI při nastavování chytré domácnosti, aniž by AI získala přístup k Home Assistantu. Na tvůj pokyn vytvoří jednorázový balíček s popisem konfigurace: místnosti, zařízení a jejich schopnosti, entity, automatizace, skripty, scény a pomocníky. Balíček předáš modelu, který podle něj navrhne konkrétní YAML. Ten pak sám zkontroluješ a vložíš do HA.
 
-**Stav projektu** — offline prototyp ověřený jen na syntetických datech. Exportuje entity, zařízení, oblasti, automatizace a graf vazeb. Pomocníci včetně skupin a šablon, skripty a scény zatím chybí. Aplikaci pro HA OS ještě nelze nainstalovat.
+**Stav projektu** — offline prototyp ověřený jen na syntetických datech. Exportuje entity, zařízení, oblasti, automatizace, skripty, scény, pomocníky včetně skupin a šablon z UI a graf vazeb. Osoby, zóny, patra a štítky zatím chybí. Aplikaci pro HA OS ještě nelze nainstalovat.
 
 ## Vývoj a testy
 

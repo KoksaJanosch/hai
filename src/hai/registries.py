@@ -53,7 +53,10 @@ class Registries:
     entities: list[dict[str, Any]]
     # Internal joins, never exported.
     by_registry_id: dict[str, str] = field(default_factory=dict)
-    automation_entities: dict[str, str] = field(default_factory=dict)
+    by_unique_id: dict[tuple[str, str], str] = field(default_factory=dict)
+    by_config_entry: dict[str, list[str]] = field(default_factory=dict)
+    # Excluded and disabled entities, which must not bring their rule along.
+    skipped: set[str] = field(default_factory=set)
 
 
 def registry_items(document: Any, key: str, name: str) -> list[dict[str, Any]]:
@@ -130,16 +133,20 @@ def project_registries(
         for key in ENTITY_SECRETS:
             cleaner.drop_identifier(raw.get(key))
         domain = entity_id.split(".")[0]
+        if raw.get("platform") == domain or domain == "scene":
+            result.by_unique_id[domain, str(raw.get("unique_id"))] = entity_id
+        if isinstance(raw.get("config_entry_id"), str):
+            result.by_config_entry.setdefault(raw["config_entry_id"], []).append(entity_id)
         if domain in exclude_domains or entity_id in exclude_entities:
             cleaner.excluded |= {entity_id, registry_id}
+            result.skipped.add(entity_id)
             counts["entities_excluded"] += 1
             continue
         cleaner.known_ids |= {entity_id, registry_id}
         result.by_registry_id[registry_id] = entity_id
-        if domain == "automation" and raw.get("platform") == "automation":
-            result.automation_entities[str(raw.get("unique_id"))] = entity_id
         if raw.get("disabled_by") and not include_disabled:
             counts["entities_disabled"] += 1
+            result.skipped.add(entity_id)
             continue
         exported.append(raw)
     cleaner.excluded |= exclude_entities

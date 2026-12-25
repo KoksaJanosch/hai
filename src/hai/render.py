@@ -29,7 +29,8 @@ README_MD = """\
 Popis konfigurace Home Assistantu pro AI. Neobsahuje aktuální stavy, historii ani přístup k instalaci.
 
 - `context.md`: souhrn, který obvykle stačí vložit do chatu.
-- `automations.yaml`: plná pravidla. Přilož ho, když má AI automatizace upravovat.
+- `automations.yaml`, `scripts.yaml`, `scenes.yaml`: plná pravidla. Přilož je, když je má AI upravovat.
+- `helpers.json`: pomocníci včetně definic skupin a šablon.
 - `export-report.json`: co bylo vynecháno nebo nahrazeno.
 
 ## Než archiv předáš
@@ -157,10 +158,77 @@ def _condition(condition: Any) -> str:
     return " ".join(parts)
 
 
+def _definition(helper: dict[str, Any]) -> str:
+    parts = []
+    for key, value in helper.items():
+        if key in ("kind", "entity_ids", "id", "name", "group_type", "template_type"):
+            continue
+        if key == "additional_options":
+            value = "; ".join(f"{k}: {_flat(v)}" for k, v in value.items())
+        elif isinstance(value, list) and any(isinstance(v, dict) and "from" not in v for v in value):
+            calls: list[dict[str, Any]] = []
+            _collect_calls(value, calls)
+            value = _calls(calls)
+        else:
+            value = _flat(value)
+        parts.append(f"{key}: {value}")
+    return "; ".join(parts) or "–"
+
+
+def _flat(value: Any) -> str:
+    """Show a definition in full up to a generous limit, templates included."""
+    if isinstance(value, list):
+        value = ", ".join(_flat(v) for v in value)
+    elif isinstance(value, dict):
+        value = "–".join(str(value[k]) for k in ("from", "to")) if "from" in value and "to" in value \
+            else ", ".join(f"{k}={v}" for k, v in value.items())
+    text = " ".join(str(value).split())
+    return text if len(text) <= 300 else text[:299] + "…"
+
+
+def _calls(calls: list[dict[str, Any]]) -> str:
+    return "; ".join(f"{c['action']} ({_target(c) or 'no target'}{_values(c.get('data'))})"
+                     for c in calls) or "–"
+
+
+def _more_sections(
+    helpers: list[dict[str, Any]],
+    scripts: dict[str, dict[str, Any]],
+    scenes: dict[str, dict[str, Any]],
+) -> list[str]:
+    lines = ["", "## Helpers", ""]
+    if helpers:
+        lines += _table("Entity", "Name", "Type", "Definition")
+        for item in helpers:
+            subtype = item.get("group_type") or item.get("template_type")
+            lines.append(_row(", ".join(f"`{e}`" for e in item["entity_ids"]) or "–",
+                              item.get("name", "–"),
+                              item["kind"] + (f" ({subtype})" if subtype else ""),
+                              _definition(item)))
+    else:
+        lines.append("None exported.")
+    if scripts:
+        lines += ["", "## Scripts", "", *_table("Entity", "Name", "Mode", "Fields", "Actions")]
+        for name, script in scripts.items():
+            calls: list[dict[str, Any]] = []
+            _collect_calls(script.get("sequence"), calls)
+            lines.append(_row(f"`{name}`", script.get("alias", "–"), script.get("mode", "single"),
+                              ", ".join(script.get("fields") or {}) or "–", _calls(calls)))
+    if scenes:
+        lines += ["", "## Scenes", "", *_table("Entity", "Name", "Sets")]
+        for name, scene in scenes.items():
+            lines.append(_row(f"`{name}`", scene.get("name", "–"), "; ".join(
+                f"{k}: {_flat(v)}" for k, v in (scene.get("entities") or {}).items()) or "–"))
+    return lines
+
+
 def render_context(
     registries: Registries,
     automations: list[dict[str, Any]],
     names: list[str],
+    helpers: list[dict[str, Any]],
+    scripts: dict[str, dict[str, Any]],
+    scenes: dict[str, dict[str, Any]],
     graph: dict[str, Any],
     ha_version: str | None,
     limitations: list[str],
@@ -184,7 +252,7 @@ def render_context(
     groups: dict[str | None, list[dict[str, Any]]] = {a["id"]: [] for a in registries.areas}
     hidden = 0
     for entity in registries.entities:
-        if entity["domain"] == "automation":
+        if entity["domain"] in ("automation", "script", "scene"):
             continue
         if entity.get("entity_category") or entity.get("hidden"):
             hidden += 1
@@ -203,6 +271,7 @@ def render_context(
                  devices.get(e.get("device_id", ""), "–"), _capabilities(e))
             for e in members
         ]
+    lines += _more_sections(helpers, scripts, scenes)
     lines += ["", "## Automations", ""]
     if automations:
         lines += _table("Entity", "Name", "Mode", "Triggered by", "Conditions", "Reads", "Actions")
@@ -218,8 +287,7 @@ def render_context(
                 "; ".join(_trigger(t) for t in rule.get("triggers") or []) or "–",
                 "; ".join(_condition(c) for c in rule.get("conditions") or []) or "–",
                 ", ".join(f"`{r}`" for r in sorted(reads.get(name, ()))) or "–",
-                "; ".join(f"{c['action']} ({_target(c) or 'no target'}{_values(c.get('data'))})"
-                          for c in calls) or "–",
+                _calls(calls),
             ))
     else:
         lines.append("None exported.")

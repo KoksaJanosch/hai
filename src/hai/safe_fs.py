@@ -17,6 +17,14 @@ SOURCES: dict[str, int] = {
     ".storage/core.device_registry": 32 * MIB,
     ".storage/core.area_registry": 4 * MIB,
     "automations.yaml": 16 * MIB,
+    "scripts.yaml": 16 * MIB,
+    "scenes.yaml": 16 * MIB,
+    # Read by hai.config_entries only, and only when UI helpers are enabled.
+    ".storage/core.config_entries": 32 * MIB,
+    **{f".storage/{name}": 4 * MIB for name in (
+        "input_boolean", "input_button", "input_datetime", "input_number", "input_select",
+        "input_text", "counter", "timer", "schedule",
+    )},
 }
 
 _POSIX = os.name == "posix"

@@ -23,6 +23,8 @@ class Graph:
         self._entities = {e["entity_id"]: e for e in registries.entities}
         self._registry = registries.by_registry_id
         self._ids = set(registries.by_registry_id.values())
+        self._unique = registries.by_unique_id
+        self._groups: dict[str, list[str]] = {}
         self.edges: list[dict[str, Any]] = []
 
     def add(self, source: str, rule: dict[str, Any]) -> None:
@@ -33,7 +35,58 @@ class Graph:
         for action in rule.get("actions") or []:
             self._action(source, action)
 
+    def know_groups(self, helpers: list[dict[str, Any]]) -> None:
+        """Remember group members, so that a write to a group reaches them."""
+        for helper in helpers:
+            if helper["kind"] == "group" and isinstance(helper.get("entities"), list):
+                members = [self._registry.get(m, m) for m in helper["entities"] if isinstance(m, str)]
+                for entity in helper["entity_ids"]:
+                    self._groups[entity] = [m for m in members if "." in m]
+
+    def add_script(self, source: str, script: dict[str, Any]) -> None:
+        self._reads(source, script.get("variables"), "reads")
+        for action in script.get("sequence") or []:
+            self._action(source, action)
+
+    def add_scene(self, source: str, scene: dict[str, Any]) -> None:
+        entities = scene.get("entities")
+        for entity in entities if isinstance(entities, dict) else ():
+            if entity != "hai_omitted":
+                self._edge(source, "writes", entity, action="scene.turn_on")
+
+    def add_helper(self, helper: dict[str, Any]) -> None:
+        for source in helper["entity_ids"]:
+            for key, value in (*helper.items(), *helper.get("additional_options", {}).items()):
+                if key in ("kind", "entity_ids", "additional_options", "id", "name"):
+                    continue
+                if key in ("entities", "entity_id", "source_entities") or (
+                    key == "source" and helper["kind"] != "template"
+                ):
+                    for ref in value if isinstance(value, list) else [value]:
+                        self._reference(source, ref, "reads")
+                elif isinstance(value, list) and any(isinstance(v, dict) for v in value):
+                    for action in value:
+                        self._action(source, action)
+                else:
+                    self._reads(source, value, "reads")
+
+    def _spread(self) -> None:
+        """Add writes to members of written groups, including nested groups."""
+        for edge in list(self.edges):
+            if edge["relation"] != "writes" or edge["target"] not in self._groups:
+                continue
+            queue, seen = [edge["target"]], {edge["target"]}
+            while queue:
+                group = queue.pop()
+                for member in self._groups.get(group, ()):
+                    if member not in seen:
+                        seen.add(member)
+                        queue.append(member)
+                        extra = {"action": edge["action"]} if "action" in edge else {}
+                        self._edge(edge["source"], "writes", member, via=f"group:{group}", **extra)
+
     def result(self) -> dict[str, Any]:
+        self._spread()
         unique = {slim(e): e for e in self.edges}
         edges = [unique[k] for k in sorted(unique)]
         writers: dict[str, set[str]] = {}
@@ -155,7 +208,7 @@ class Graph:
         if verb.startswith("get_"):
             relation = "reads"
         if domain == "script" and verb not in ("turn_on", "turn_off", "toggle", "reload"):
-            self._edge(source, "calls", name)
+            self._edge(source, "calls", self._unique.get(("script", verb), name))
         target = action.get("target")
         targets = dict(target) if isinstance(target, dict) else {}
         if isinstance(target, str):

@@ -10,18 +10,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from . import FORMAT_VERSION, __version__
+from . import FORMAT_VERSION, __version__, config_entries
+from .config_entries import HelperEntry, read_helper_entries
 from .errors import HaiError
 from .graph import Graph
+from .helpers import STORAGE, project_helpers, storage_items
 from .publish import build_archive, exclusive_lock, publish, to_json, to_yaml, verify_archive
-from .registries import SUPPORTED, project_registries
+from .registries import SUPPORTED, Registries, project_registries
 from .render import AGENTS_MD, README_MD, render_context
 from .rules import RuleProjector
 from .safe_fs import SourceReader
 from .sanitizer import Sanitizer
 from .yaml_loader import Unsupported, load_json, load_yaml
 
-NOT_IMPLEMENTED = ("persons", "zones", "helpers", "scripts", "scenes")
+NOT_IMPLEMENTED = ("persons", "zones")
+_LOST = "helper_definition_missing_"
 
 
 @dataclass(frozen=True)
@@ -29,6 +32,7 @@ class Options:
     include_disabled: bool = False
     exclude_domains: frozenset[str] = frozenset()
     exclude_entities: frozenset[str] = frozenset()
+    ui_helpers: bool = True
 
 
 @dataclass(frozen=True)
@@ -44,110 +48,192 @@ def _version(data: bytes | None) -> str | None:
     return text if re.fullmatch(r"20\d\d\.\d{1,2}\.\d{1,2}(?:(?:b|\.dev)\d{1,12})?", text) else None
 
 
-def build(
-    reader: SourceReader, options: Options, run_id: str, now: dt.datetime
-) -> tuple[dict[str, str], Sanitizer, dict[str, int], list[str]]:
-    """Build all archive files from the sources."""
-    cleaner = Sanitizer()
-    warnings: list[str] = []
+Named = tuple[str, dict[str, Any]]
 
+
+@dataclass
+class _Sources:
+    """Parsed input of one run."""
+
+    ha_version: str | None
+    registries: list[Any]
+    rules: dict[str, Any]
+    missing: set[str]
+    stored: dict[str, list[dict[str, Any]]]
+    entries: list[HelperEntry]
+    entry_counts: Counter[str]
+    warnings: list[str]
+
+
+def _read(reader: SourceReader, options: Options) -> _Sources:
     ha_version = _version(reader.read(".HA_VERSION"))
-    if ha_version is None:
-        warnings.append("ha_version_unknown")
-    documents = []
+    warnings = [] if ha_version else ["ha_version_unknown"]
+    registries = []
     for key in SUPPORTED:
         source = f".storage/{key}"
         data = reader.read(source)
         if data is None:
             raise HaiError("source_missing", source)
-        documents.append(load_json(data, source))
-    raw_rules = reader.read("automations.yaml")
-    rules_document = None if raw_rules is None else load_yaml(raw_rules, "automations.yaml")
+        registries.append(load_json(data, source))
+    rules, missing = {}, set()
+    for section in ("automations", "scripts", "scenes"):
+        data = reader.read(f"{section}.yaml")
+        rules[section] = None if data is None else load_yaml(data, f"{section}.yaml")
+        if data is None:
+            missing.add(section)
+
+    # An unknown version of an optional source leaves it out and is reported.
+    stored: dict[str, list[dict[str, Any]]] = {}
+    entries: list[HelperEntry] = []
+    entry_counts: Counter[str] = Counter()
+    for kind in STORAGE:
+        data = reader.read(f".storage/{kind}")
+        if data is not None:
+            try:
+                stored[kind] = storage_items(load_json(data, f".storage/{kind}"), kind)
+            except HaiError as err:
+                if err.code != "registry_version_unsupported":
+                    raise
+                warnings.append(f"unsupported_{kind}")
+    if options.ui_helpers:
+        data = reader.read(config_entries.SOURCE)
+        if data is not None:
+            try:
+                entries = read_helper_entries(data, entry_counts)
+            except HaiError as err:
+                if err.code != "registry_version_unsupported":
+                    raise
+                warnings.append("unsupported_config_entries")
+    return _Sources(ha_version, registries, rules, missing, stored, entries, entry_counts, warnings)
+
+
+def _named(
+    rules: list[tuple[str, dict[str, Any]]], domain: str, registries: Registries,
+    options: Options, counts: Counter[str],
+) -> list[Named]:
+    """Pair rules with their entities and leave out excluded or disabled ones."""
+    result = []
+    for index, (key, rule) in enumerate(rules, 1):
+        name = registries.by_unique_id.get((domain, key))
+        if name is None and domain == "script":
+            name = f"script.{key}"
+        if domain in options.exclude_domains or name in registries.skipped or (
+            name in options.exclude_entities
+        ):
+            counts[f"{domain}s_skipped"] += 1
+            continue
+        if name is None:
+            counts[f"{domain}s_without_entity"] += 1
+            name = f"{domain}#{index}"
+        result.append((name, rule))
+    return result
+
+
+def build(
+    reader: SourceReader, options: Options, run_id: str, now: dt.datetime
+) -> tuple[dict[str, str], Sanitizer, dict[str, int], list[str]]:
+    """Build all archive files from the sources."""
+    cleaner = Sanitizer()
+    sources = _read(reader, options)
+    warnings = list(sources.warnings)
+    readable = {k: None if isinstance(v, Unsupported) else v for k, v in sources.rules.items()}
 
     # The first pass finds the values to hide, the second one hides them everywhere.
     for _ in range(2):
-        counts: Counter[str] = Counter()
+        counts = Counter(sources.entry_counts)
         cleaner.counts.clear()
         registries = project_registries(
-            *documents, cleaner, counts,
+            *sources.registries, cleaner, counts,
             include_disabled=options.include_disabled,
             exclude_domains=options.exclude_domains,
             exclude_entities=options.exclude_entities,
         )
-        automations: list[dict[str, Any]] = []
-        if raw_rules is not None and not isinstance(rules_document, Unsupported):
-            automations = RuleProjector(cleaner, counts).automations(rules_document)
-    sections = {
-        name: "included" if getattr(registries, name) else "empty"
-        for name in ("areas", "devices", "entities")
-    }
-    if raw_rules is None:
-        sections["automations"] = "source_missing"
-    elif isinstance(rules_document, Unsupported):
-        sections["automations"] = "unsupported"
-    else:
-        sections["automations"] = "included" if automations else "empty"
+        projector = RuleProjector(cleaner, counts)
+        helpers = project_helpers(
+            sources.stored, sources.entries, registries, cleaner, projector, counts)
+        raw_scripts = projector.scripts(readable["scripts"])
+        raw_scenes = projector.scenes(readable["scenes"])
+        raw_automations = projector.automations(readable["automations"])
+        automations = _named([(str(r.get("id")), r) for r in raw_automations],
+                             "automation", registries, options, counts)
+        scenes = _named([(str(r.get("id")), r) for r in raw_scenes],
+                        "scene", registries, options, counts)
+        scripts = _named(list(raw_scripts.items()), "script", registries, options, counts)
 
+    kept_scripts = {k: v for k, v in raw_scripts.items() if any(v is r for _, r in scripts)}
     graph = Graph(registries)
-    names: list[str] = []
-    kept: list[dict[str, Any]] = []
-    for index, rule in enumerate(automations, 1):
-        name = registries.automation_entities.get(str(rule.get("id")))
-        if name is None and "automation" in options.exclude_domains:
-            continue
-        if name is None and str(rule.get("id")) in _excluded_rules(documents[0], cleaner):
-            counts["automations_excluded"] += 1
-            continue
-        if name is None:
-            counts["automations_without_entity"] += 1
-            name = f"automation#{index}"
-        names.append(name)
-        kept.append(rule)
+    graph.know_groups(helpers)
+    for helper in helpers:
+        graph.add_helper(helper)
+    for name, rule in automations:
         graph.add(name, rule)
+    for name, rule in scripts:
+        graph.add_script(name, rule)
+    for name, rule in scenes:
+        graph.add_scene(name, rule)
     dependencies = graph.result()
-    sections["dependencies"] = "included" if dependencies["edges"] else "empty"
+
+    contents = {
+        "areas": registries.areas, "devices": registries.devices, "entities": registries.entities,
+        "helpers": helpers, "automations": automations, "scripts": scripts, "scenes": scenes,
+        "dependencies": dependencies["edges"],
+    }
+    sections = {name: "included" if value else "empty" for name, value in contents.items()}
+    limitations = ["Not exported in this version: persons, zones, floors and labels."]
+    for name in ("automations", "scripts", "scenes"):
+        if name in sources.missing:
+            sections[name] = "source_missing"
+        elif isinstance(sources.rules[name], Unsupported):
+            sections[name] = "unsupported"
+        else:
+            continue
+        limitations.append(f"{name.capitalize()} could not be read. They may exist elsewhere.")
+        warnings.append(f"{name}_{sections[name]}")
     sections.update(dict.fromkeys(NOT_IMPLEMENTED, "unsupported"))
 
-    limitations = ["Not exported in this version: " + ", ".join(NOT_IMPLEMENTED)
-                   + ". Their entities are listed, their definitions are not."]
-    if sections["automations"] in ("source_missing", "unsupported"):
-        limitations.append("Automations could not be read. They may exist elsewhere.")
-        warnings.append(f"automations_{sections['automations']}")
+    lost = {k.removeprefix(_LOST): v for k, v in counts.items() if k.startswith(_LOST)}
+    if lost:
+        limitations.append("Helper entities without a definition: " + ", ".join(
+            f"{k} {v}" for k, v in sorted(lost.items())) + ".")
+        warnings.append("helper_definitions_missing")
+    if not options.ui_helpers:
+        warnings.append("ui_helpers_disabled")
+    if counts["helper_fields_omitted"] or counts["helper_definitions_withheld"]:
+        limitations.append("Helpers marked `hai_omitted` have an incomplete definition.")
+        warnings.append("helpers_incomplete")
     if any(k.startswith("rule_") for k in counts):
-        limitations.append("Some automation parts are missing and marked `hai_omitted`.")
+        limitations.append("Some rule parts are missing and marked `hai_omitted`.")
         warnings.append("rules_incomplete")
-    counts.update({name: len(getattr(registries, name)) for name in ("areas", "devices", "entities")})
-    counts["automations"] = len(kept)
+    counts.update({k: len(v) for k, v in contents.items() if k != "dependencies"})
     counts.update(cleaner.counts)
+    final = {k: v for k, v in sorted(counts.items()) if v}
 
     files = {
         "AGENTS.md": AGENTS_MD,
         "README.md": README_MD,
-        "context.md": render_context(registries, kept, names, dependencies, ha_version, limitations),
+        "context.md": render_context(
+            registries, [r for _, r in automations], [n for n, _ in automations],
+            helpers, dict(scripts), dict(scenes), dependencies, sources.ha_version, limitations),
         "system.json": to_json({
             "format_version": FORMAT_VERSION, "hai_version": __version__, "run_id": run_id,
             "exported_at": now.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "profile": "standard", "ha_core_version_hint": ha_version,
+            "profile": "standard", "ha_core_version_hint": sources.ha_version,
             "sections": [k for k, v in sections.items() if v == "included"],
         }),
         "areas.json": to_json(registries.areas),
         "devices.json": to_json(registries.devices),
         "entities.json": to_json(registries.entities),
-        "automations.yaml": to_yaml(kept),
+        "helpers.json": to_json(helpers),
+        "automations.yaml": to_yaml([r for _, r in automations]),
+        "scripts.yaml": to_yaml(kept_scripts),
+        "scenes.yaml": to_yaml([r for _, r in scenes]),
         "dependencies.json": to_json(dependencies),
     }
     files["export-report.json"] = to_json({
-        "sections": sections, "counts": dict(sorted(counts.items())), "warnings": warnings,
+        "sections": sections, "counts": final, "warnings": warnings,
         "estimated_tokens": {k: len(v) // 3 for k, v in sorted(files.items())},
     })
-    return files, cleaner, dict(sorted(counts.items())), warnings
-
-
-def _excluded_rules(entity_document: Any, cleaner: Sanitizer) -> set[str]:
-    return {
-        str(e.get("unique_id")) for e in entity_document["data"]["entities"]
-        if e.get("entity_id") in cleaner.excluded and e.get("platform") == "automation"
-    }
+    return files, cleaner, final, warnings
 
 
 def run_export(

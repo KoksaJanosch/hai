@@ -21,7 +21,8 @@ ARCHIVE_NAME = "hai-context.zip"
 MAX_ARCHIVE = 64 * 1024 * 1024
 ENTRIES = (
     "AGENTS.md", "README.md", "context.md", "system.json", "export-report.json",
-    "areas.json", "devices.json", "entities.json", "automations.yaml", "dependencies.json",
+    "areas.json", "devices.json", "entities.json", "helpers.json",
+    "automations.yaml", "scripts.yaml", "scenes.yaml", "dependencies.json",
 )
 STATIC = {"AGENTS.md", "README.md"}
 

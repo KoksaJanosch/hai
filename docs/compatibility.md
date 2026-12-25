@@ -8,7 +8,7 @@
 
 | HAI | Formát ZIP | Core (nejstarší / nejnovější) | Druh ověření | HA OS / Supervisor | Výsledek |
 |---|---|---|---|---|---|
-| 0.1.0 (prototyp) | 1.0 (návrh) | 2026.12.3 / 2026.12.3 | simulované | — | testy prošly na Linuxu (Python 3.12) a Windows (Python 3.13) |
+| 0.1.0 (prototyp) | 1.0 (návrh) | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu (Python 3.12) a Windows (Python 3.13) |
 
 Druh ověření: `simulované` (syntetické vstupy v testech) nebo `instalace` (oddělená testovací instalace HA OS). Verze HA OS a Supervisoru se uvádějí jen u instalačních testů.
 
@@ -22,8 +22,8 @@ Druh ověření: `simulované` (syntetické vstupy v testech) nebo `instalace` (
 | `core.floor_registry` | — | — | — | |
 | `core.label_registry` | — | — | — | |
 | `person`, `zone` | — | — | — | |
-| pomocníci `input_*`, `counter`, `timer`, `schedule` | — | — | — | |
-| `core.config_entries` (jen pomocníci) | — | — | — | Core 2026.12.3 zapisuje `1` / `5` (zdrojový kód, netestováno) |
+| pomocníci `input_*`, `counter`, `timer`, `schedule` | 1 | 1, `input_select` také 2 | jen aktuální verze | |
+| `core.config_entries` (jen pomocníci) | 1 | 5 | jen aktuální verze | jiná verze se vynechá a vykáže |
 
 ## Syntaxe YAML
 

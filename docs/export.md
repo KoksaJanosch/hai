@@ -89,7 +89,7 @@ Skupiny, šablony a další pomocníci vytvoření v UI jsou v `core.config_entr
 
 - Z každé položky nejdřív přečte `domain`. Položky mimo tabulku hned zahodí a jejich obsah nepředá, nezaloguje ani nevykáže.
 - Z povolené položky převezme `title` a vyjmenovaná pole z `options`. `data`, `subentries`, `unique_id`, `discovery_keys` a ostatní pole nepřebírá nikdy. `entry_id` použije interně ke spárování s `entity_id` a neexportuje ho.
-- Neznámé pole v `options` se vynechá a započítá. Chyba čtení vrací kód bez obsahu souboru.
+- Neznámé pole v `options` se vynechá a započítá, pomocník dostane `hai_omitted: incomplete_definition`. Chyba čtení vrací kód bez obsahu souboru.
 
 | Typ | Pole z `options` |
 |---|---|
@@ -100,13 +100,15 @@ Skupiny, šablony a další pomocníci vytvoření v UI jsou v `core.config_entr
 | `derivative` | `name`, `source`, `round`, `time_window`, `unit_prefix`, `unit_time`, `max_sub_interval` |
 | `min_max` | `name`, `entity_ids`, `type`, `round_digits` |
 
+V `helpers.json` je druh pomocníka v poli `kind` a jeho entity v `entity_ids`. Zdrojové entity `min_max` jsou proto v `source_entities`. Pole šablon podle `template_type` určuje tabulka `TEMPLATES` v `src/hai/config_entries.py`.
+
 Šablony procházejí čističem hodnot. Akce v šablonách (např. `turn_on`, `set_value`) mají stejnou projekci jako akce automatizací. U `template_type` `image`, `device_tracker` a `update` se exportuje jen typ a název, protože definice obsahuje URL nebo polohu.
 
 Členové skupin a entity v šablonách tvoří v grafu vztah `reads`, akce vztah `writes`. Zápis do skupiny se rozbalí na členy s příznakem `via`.
 
 Pomocníci jiných typů a všichni při `ui_helpers: false` zůstávají vidět jako entity. Report uvede počet chybějících definic podle `platform` z registru entit.
 
-Názvy polí vycházejí ze zdrojového kódu Core 2026.12.3. Před implementací je ověř fixtures pro každý typ.
+Názvy polí vycházejí ze zdrojového kódu Core 2026.12.2 a 2026.12.3.
 
 ### Automatizace a skripty
 
@@ -120,7 +122,7 @@ Struktura se zachovává ve tvaru vložitelném do HA: `id`, `alias`, `descripti
 
 ### Scény
 
-Exportuje se `id`, `name` a pro každou entitu jen cílové atributy podle domény: `light` (`state`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `effect`), `cover` (`state`, `position`, `tilt_position`), `climate` (`hvac_mode`, `temperature`, `target_temp_low`, `target_temp_high`, `preset_mode`, `fan_mode`), `fan` (`state`, `percentage`, `preset_mode`), `media_player` (`state`, `source`, `volume_level`) a jinak jen `state`. Vše ostatní, například `friendly_name`, `supported_features`, `entity_picture` a `media_content_id`, se vynechá. Editor scén ukládá snímek okamžitého stavu, a proto tu platí přísný allowlist.
+Exportuje se `id`, `name` a pro každou entitu jen cílové atributy podle domény: `light` (`state`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `effect`), `cover` (`state`, `position`, `tilt_position`, `current_position`, `current_tilt_position`), `climate` (`state`, `hvac_mode`, `temperature`, `target_temp_low`, `target_temp_high`, `preset_mode`, `fan_mode`), `fan` (`state`, `percentage`, `preset_mode`), `media_player` (`state`, `source`, `volume_level`) a jinak jen `state`. Entity, které scéna nemůže nastavit (např. `sensor`, `binary_sensor`, `person`, `device_tracker`), se vynechají, protože jejich hodnota je jen snímek stavu. Vše ostatní, například `friendly_name`, `supported_features`, `entity_picture` a `media_content_id`, se vynechá. Editor scén ukládá snímek okamžitého stavu, a proto tu platí přísný allowlist.
 
 ### Graf vazeb
 

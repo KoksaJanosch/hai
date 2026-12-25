@@ -24,7 +24,7 @@ MAX_NODES = 300_000
 #   vars     user-defined names with nested values, cleaned recursively
 #   drop     known frontend metadata, silently omitted
 #   triggers, conditions, actions, target, data, options, threshold, repeat,
-#   choose, branches: nested structures with their own tables
+#   choose, blocks, script_fields, scene_entities: nested structures with their own tables
 Table = dict[str, str]
 
 
@@ -35,6 +35,24 @@ def _t(*names: str, **kinds: str) -> Table:
 AUTOMATION = _t("id", "alias", "description", "mode", "max", "max_exceeded", "initial_state",
                 variables="vars", trigger_variables="vars", triggers="triggers",
                 conditions="conditions", actions="actions", trace="drop")
+
+SCRIPT = _t("alias", "description", "mode", "max", "max_exceeded", "icon", variables="vars",
+            fields="script_fields", sequence="actions", trace="drop")
+SCRIPT_FIELD = _t("name", "description", "required", "advanced", "example",
+                  default="vars", selector="vars")
+SCENE = _t("id", "name", icon="drop", metadata="drop", entities="scene_entities")
+# Target attributes only. The scene editor also stores a snapshot of live attributes.
+SCENE_ATTRIBUTES: dict[str, tuple[str, ...]] = {
+    "climate": ("state", "hvac_mode", "temperature", "target_temp_low", "target_temp_high",
+                "preset_mode", "fan_mode"),
+    "cover": ("state", "position", "current_position", "tilt_position", "current_tilt_position"),
+    "fan": ("state", "percentage", "preset_mode"),
+    "light": ("state", "brightness", "color_temp_kelvin", "hs_color", "rgb_color", "effect"),
+    "media_player": ("state", "source", "volume_level"),
+}
+# A scene cannot set these, so their stored state is only a live snapshot.
+SCENE_READ_ONLY = ("binary_sensor", "calendar", "camera", "device_tracker", "event", "image",
+                   "person", "sensor", "sun", "weather", "zone")
 
 TRIGGER_BASE = _t("trigger", "id", "alias", "enabled", variables="vars",
                   metadata="drop", note="drop")
@@ -108,6 +126,7 @@ REPEAT = _t("count", "for_each", sequence="actions", **{"while": "conditions",
                                                        "until": "conditions"})
 CHOICE = _t("alias", conditions="conditions", sequence="actions")
 TARGET = _t("entity_id", "device_id", "area_id", "floor_id", "label_id")
+BLOCK = _t("from", "to", data="vars")
 AT = _t("entity_id", offset="duration")
 DURATION = _t("days", "hours", "minutes", "seconds", "milliseconds")
 
@@ -151,12 +170,16 @@ def _as_list(value: Any) -> list[Any]:
     return value if isinstance(value, list) else [value]
 
 
+class _Ambiguous(Exception):
+    pass
+
+
 def _rename(raw: dict[Any, Any], names: dict[str, str]) -> dict[Any, Any]:
     result: dict[Any, Any] = {}
     for key, value in raw.items():
         key = names.get(key, key) if isinstance(key, str) else key
         if key in result:
-            raise HaiError("rule_ambiguous", "automations.yaml")
+            raise _Ambiguous
         result[key] = value
     return result
 
@@ -168,24 +191,85 @@ class RuleProjector:
         self._cleaner = cleaner
         self._counts = counts
         self._depth = self._nodes = 0
+        self._source = "automations.yaml"
+
+    def _guard(self, source: str, project: Any, *args: Any) -> Any:
+        self._source = source
+        self._depth = 0
+        try:
+            return project(*args)
+        except _Ambiguous:
+            raise HaiError("rule_ambiguous", source) from None
+
+    def fields(self, raw: dict[str, Any], table: Table, source: str) -> Any:
+        """Project one object from another source."""
+        return self._guard(source, self._fields, raw, table)
 
     def automations(self, document: Any) -> list[dict[str, Any]]:
         """Return new automations. The document must be a list or empty."""
+        return self._guard("automations.yaml", self._listed, document, self._automation)
+
+    def scenes(self, document: Any) -> list[dict[str, Any]]:
+        """Return new scenes. The document must be a list or empty."""
+        return self._guard("scenes.yaml", self._listed, document,
+                           lambda raw: self._fields(raw, SCENE))
+
+    def scripts(self, document: Any) -> dict[str, dict[str, Any]]:
+        """Return new scripts by their object ID."""
+        return self._guard("scripts.yaml", self._scripts, document)
+
+    def _scripts(self, document: Any) -> dict[str, dict[str, Any]]:
+        document = {} if document is None else document
+        if not isinstance(document, dict) or not all(
+            isinstance(k, str) and re.fullmatch(r"[a-z0-9_]+", k) and isinstance(v, dict)
+            for k, v in document.items()
+        ):
+            raise HaiError("rule_structure", self._source)
+        self._know(set(document) | {f"script.{key}" for key in document})
+        return {key: self._rule(raw, SCRIPT) for key, raw in document.items()}
+
+    def _know(self, ids: set[str]) -> None:
+        self._cleaner.known_ids |= ids
+        self._cleaner.identifiers -= {i.lower() for i in ids}
+
+    def _listed(self, document: Any, project: Any) -> list[dict[str, Any]]:
         items = _as_list(document) if document is None or isinstance(document, list) else None
         if items is None or not all(isinstance(i, dict) for i in items):
-            raise HaiError("rule_structure", "automations.yaml")
+            raise HaiError("rule_structure", self._source)
         ids = {str(i["id"]) for i in items if isinstance(i.get("id"), (str, int))}
-        # An automation ID is class C, but one shaped like a URL or e-mail is not kept.
-        self._cleaner.known_ids |= {i for i in ids if re.fullmatch(r"[\w\-]{1,64}", i)}
-        self._cleaner.identifiers -= {i.lower() for i in self._cleaner.known_ids}
-        return [self._automation(i) for i in items]
+        # The ID of a rule is class C, but one shaped like a URL or e-mail is not kept.
+        self._know({i for i in ids if re.fullmatch(r"[\w\-]{1,64}", i)})
+        return [project(i) for i in items]
 
     def _automation(self, raw: dict[Any, Any]) -> dict[str, Any]:
-        raw = _rename(raw, _RENAMED)
+        return self._rule(_rename(raw, _RENAMED), AUTOMATION)
+
+    def _rule(self, raw: dict[Any, Any], table: Table) -> dict[str, Any]:
         if "use_blueprint" in raw:
             head = {k: raw[k] for k in ("id", "alias", "description") if k in raw}
-            return {**self._fields(head, AUTOMATION), **self._omit("blueprint")}
-        return self._fields(raw, AUTOMATION)
+            return {**self._fields(head, table), **self._omit("blueprint")}
+        return self._fields(raw, table)
+
+    def _scene_entities(self, raw: Any) -> Any:
+        if not isinstance(raw, dict):
+            return self._omit("unexpected_type")
+        result: dict[str, Any] = {}
+        for entity_id, value in raw.items():
+            if not isinstance(entity_id, str) or not _ACTION_NAME.fullmatch(entity_id):
+                return self._omit("unexpected_type")
+            domain = entity_id.split(".")[0]
+            if entity_id in self._cleaner.excluded or domain in SCENE_READ_ONLY:
+                self._counts["scene_entities_omitted"] += 1
+                continue
+            self._know({entity_id})
+            if isinstance(value, dict):
+                allowed = SCENE_ATTRIBUTES.get(domain, ("state",))
+                self._counts["scene_attributes_omitted"] += sum(k not in allowed for k in value)
+                value = {k: value[k] for k in allowed if k in value}
+                result[entity_id] = {k: self._value(v, "text", k) for k, v in value.items()}
+            else:
+                result[entity_id] = self._value(value, "text", "state")
+        return result
 
     def _omit(self, code: str) -> dict[str, Any]:
         self._counts[f"rule_{code}"] += 1
@@ -196,7 +280,7 @@ class RuleProjector:
             return self._omit("unexpected_type")
         self._depth += 1
         if self._depth > MAX_DEPTH:
-            raise HaiError("rule_too_deep", "automations.yaml")
+            raise HaiError("rule_too_deep", self._source)
         result: dict[str, Any] = {}
         for key in table:
             if key in raw and table[key] != "drop":
@@ -209,7 +293,7 @@ class RuleProjector:
     def _value(self, value: Any, kind: str, key: str) -> Any:
         self._nodes += 1
         if self._nodes > MAX_NODES:
-            raise HaiError("rule_too_large", "automations.yaml")
+            raise HaiError("rule_too_large", self._source)
         if isinstance(value, SecretRef):
             return self._cleaner.placeholder("secret", value.key, reference=True)
         if isinstance(value, Unsupported):
@@ -236,6 +320,15 @@ class RuleProjector:
             return [self._action(v) for v in _as_list(value)]
         if kind == "choose":
             return [self._fields(v, CHOICE) for v in _as_list(value)]
+        if kind == "blocks":
+            return [self._fields(v, BLOCK) for v in _as_list(value)]
+        if kind == "script_fields":
+            if not isinstance(value, dict):
+                return self._omit("unexpected_type")
+            return {self._cleaner.clean(str(k)): self._fields(v or {}, SCRIPT_FIELD)
+                    for k, v in value.items()}
+        if kind == "scene_entities":
+            return self._scene_entities(value)
         if kind == "repeat":
             return self._fields(value, REPEAT)
         if kind == "target":
@@ -283,7 +376,7 @@ class RuleProjector:
             return self._text(value)
         self._depth += 1
         if self._depth > MAX_DEPTH:
-            raise HaiError("rule_too_deep", "automations.yaml")
+            raise HaiError("rule_too_deep", self._source)
         result = {}
         for key, item in value.items():
             name = self._cleaner.clean(str(key))
@@ -347,7 +440,7 @@ class RuleProjector:
         raw = dict(raw)
         if "entity_id" in raw:
             if raw.get("target"):
-                raise HaiError("rule_ambiguous", "automations.yaml")
+                raise _Ambiguous
             raw["target"] = {"entity_id": raw.pop("entity_id")}
         data = raw.pop("data", None)
         result = self._fields(raw, {**ACTION_BASE, **table})

@@ -30,11 +30,19 @@ def test_only_allowlisted_sources_are_opened(home, opened):
     run_export(home.config, home.out, home.state)
     names = {re.split(r"[\\/]", path)[-1] for path in opened}
     assert names.isdisjoint(FORBIDDEN)
-    assert {s.split("/")[-1] for s in SOURCES} <= names
+    assert {"core.entity_registry", "core.config_entries", "automations.yaml"} <= names
     inside = {n for p, n in ((p, re.split(r"[\\/]", p)[-1]) for p in opened) if str(home.config) in p}
     assert inside <= {s.split("/")[-1] for s in SOURCES} | {home.config.name}
     with pytest.raises(HaiError, match="source_not_allowed"):
         SourceReader(home.config).read("secrets.yaml")
+
+
+def test_config_entries_stay_closed_when_disabled(home, opened):
+    home.write()
+    opened.clear()
+    result = run_export(home.config, home.out, home.state, Options(ui_helpers=False))
+    assert opened and not [p for p in opened if p.endswith("core.config_entries")]
+    assert "ui_helpers_disabled" in result.warnings
 
 
 def test_canaries_never_leave(home, capsys):

@@ -18,7 +18,7 @@ LAMP_DEVICE = "0123456789abcdef0123456789abcdef"
 MOTION_DEVICE = "fedcba9876543210fedcba9876543210"
 LAMP_ID = "aaaabbbbccccdddd1111222233334444"
 MOTION_ID = "bbbbccccddddeeee2222333344445555"
-FORBIDDEN = ("secrets.yaml", "core.config_entries", "core.config", "core.restore_state",
+FORBIDDEN = ("secrets.yaml", "core.config", "core.restore_state",
              "auth", "home-assistant_v2.db", "home-assistant.log", "trace.saved_traces")
 
 RULES = """
@@ -49,6 +49,17 @@ def entity(entity_id: str, registry_id: str, **extra: Any) -> dict[str, Any]:
             "hidden_by": None, "name": None, "original_name": None, **extra}
 
 
+def entry(domain: str, entry_id: str, options: dict[str, Any], **extra: Any) -> dict[str, Any]:
+    return {"domain": domain, "entry_id": entry_id, "title": options.get("name", "x"), "data": {},
+            "options": options, "unique_id": None, "subentries": [], "version": 1,
+            "minor_version": 1, **extra}
+
+
+FOREIGN = entry("cizi_integrace", "HAI_CANARY_E1x", {"password": "HAI_CANARY_E2x"},
+                title="HAI_CANARY_E3x", data={"token": "HAI_CANARY_E4x"},
+                unique_id="HAI_CANARY_E5x", subentries=[{"data": {"key": "HAI_CANARY_E6x"}}])
+
+
 class Home:
     def __init__(self, root: Path) -> None:
         self.config, self.out, self.state = root / "config", root / "out", root / "state"
@@ -77,6 +88,11 @@ class Home:
         self.areas = [{"id": "obyvak", "name": "Obývák", "aliases": ["Living room"]}]
         self.versions = {"entity": (1, 24), "device": (3, 4), "area": (1, 9)}
         self.rules: str | None = RULES
+        self.scripts: str | None = ""
+        self.scenes: str | None = ""
+        self.entries = [FOREIGN]
+        self.entries_version = (1, 5)
+        self.stored: dict[str, list[dict[str, Any]]] = {}
         self.ha_version: str | None = "2026.12.3"
         for name in FORBIDDEN:
             folder = self.config if "." in name and not name.startswith(("core", "trace")) else self.config / ".storage"
@@ -93,8 +109,18 @@ class Home:
         self._registry("entity", {"entities": self.entities, "deleted_entities": []})
         self._registry("device", {"devices": self.devices, "child_devices": self.child_devices})
         self._registry("area", {"areas": self.areas})
-        if self.rules is not None:
-            (self.config / "automations.yaml").write_text(self.rules, encoding="utf-8")
+        for name, text in (("automations", self.rules), ("scripts", self.scripts),
+                           ("scenes", self.scenes)):
+            if text is not None:
+                (self.config / f"{name}.yaml").write_text(text, encoding="utf-8")
+        version, minor = self.entries_version
+        documents = {"core.config_entries": {"version": version, "minor_version": minor,
+                                             "data": {"entries": self.entries}}}
+        documents |= {kind: {"version": 1, "minor_version": 1, "data": {"items": items}}
+                      for kind, items in self.stored.items()}
+        for key, document in documents.items():
+            (self.config / ".storage" / key).write_text(
+                json.dumps({"key": key, **document}), encoding="utf-8")
         if self.ha_version is not None:
             (self.config / ".HA_VERSION").write_text(self.ha_version, encoding="utf-8")
 
