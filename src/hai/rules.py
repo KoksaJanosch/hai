@@ -6,13 +6,17 @@ marker behind, so that an incomplete rule cannot be mistaken for a full one.
 
 from __future__ import annotations
 
+import json
 import re
 from collections import Counter
-from typing import Any
+from typing import TYPE_CHECKING, Any, Mapping
 
 from .errors import HaiError
 from .sanitizer import PLAIN_STATES, Sanitizer
 from .yaml_loader import SecretRef, Unsupported
+
+if TYPE_CHECKING:
+    from .blueprints import Blueprint
 
 MAX_DEPTH = 60
 MAX_NODES = 300_000
@@ -123,6 +127,11 @@ ACTIONS: dict[str, Table] = {
     "stop": _t("stop", "error", "response_variable"),
     "set_conversation_response": _t("set_conversation_response"),
 }
+# Tap actions of dashboards. Data follow the table of the called action.
+UI_ACTION = _t("action", "perform_action", "entity", "navigation_path", "navigation_replace",
+               "start_listening", target="target", url_path="address", pipeline_id="drop",
+               confirmation="@confirmation")
+CONFIRMATION = _t("text", "title", "confirm_text", "dismiss_text", exemptions="drop")
 REPEAT = _t("count", "for_each", sequence="actions", **{"while": "conditions",
                                                        "until": "conditions"})
 CHOICE = _t("alias", conditions="conditions", sequence="actions")
@@ -175,6 +184,14 @@ _ACTION_NAME = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 _RENAMED = {"trigger": "triggers", "condition": "conditions", "action": "actions"}
 
 
+def _steps(value: Any) -> list[Any]:
+    """Blueprint inputs may put a list of steps inside a list."""
+    result = []
+    for item in _as_list(value):
+        result += item if isinstance(item, list) else [item]
+    return result
+
+
 def _as_list(value: Any) -> list[Any]:
     if value is None:
         return []
@@ -198,7 +215,15 @@ def _rename(raw: dict[Any, Any], names: dict[str, str]) -> dict[Any, Any]:
 class RuleProjector:
     """Projects parsed automations using the tables above."""
 
-    def __init__(self, cleaner: Sanitizer, counts: Counter[str]) -> None:
+    def __init__(
+        self, cleaner: Sanitizer, counts: Counter[str],
+        blueprints: Mapping[tuple[str, str], Blueprint] | None = None,
+        nested: Mapping[str, Table] | None = None,
+    ) -> None:
+        self._blueprints = blueprints or {}
+        self._nested = {**(nested or {}), "confirmation": CONFIRMATION}
+        # What a rule made from a blueprint really does, by the ID of its object.
+        self.effective: dict[int, dict[str, Any]] = {}
         self._cleaner = cleaner
         self._counts = counts
         self._depth = self._nodes = 0
@@ -257,9 +282,46 @@ class RuleProjector:
 
     def _rule(self, raw: dict[Any, Any], table: Table) -> dict[str, Any]:
         if "use_blueprint" in raw:
-            head = {k: raw[k] for k in ("id", "alias", "description") if k in raw}
-            return {**self._fields(head, table), **self._omit("blueprint")}
+            return self._from_blueprint(raw, table)
         return self._fields(raw, table)
+
+    def _from_blueprint(self, raw: dict[Any, Any], table: Table) -> dict[str, Any]:
+        """Keep the rule pasteable and remember what it does with its inputs filled in."""
+        own = {k: v for k, v in raw.items() if k != "use_blueprint"}
+        result = self._fields(own, table)
+        use = raw["use_blueprint"]
+        path = use.get("path") if isinstance(use, dict) else None
+        inputs = (use.get("input") or {}) if isinstance(use, dict) else None
+        if not isinstance(path, str) or not isinstance(inputs, dict):
+            return {**result, **self._omit("blueprint")}
+        blueprint = self._blueprints.get(("script" if table is SCRIPT else "automation", path))
+        kinds = blueprint.kinds if blueprint else {}
+        shown, hidden = {}, {k for k, v in kinds.items() if v == "secret"}
+        for key, value in inputs.items():
+            name = self._cleaner.clean(str(key))
+            kind = kinds.get(str(key), "unknown")
+            if _SENSITIVE_KEY.search(str(key)):
+                kind = "secret"
+                hidden.add(str(key))
+            if kind == "unknown":
+                # It could be a password field, so only numbers and known IDs are kept.
+                safe = all(v is None or isinstance(v, (bool, int, float)) or (
+                    isinstance(v, str) and v in self._cleaner.known_ids) for v in _as_list(value))
+                kind = "text" if safe else "omit"
+            shown[name] = self._omit("unknown_input") if kind == "omit" else self._value(value, kind, name)
+        result["use_blueprint"] = {"path": self._cleaner.name(path), "input": shown}
+        if blueprint is not None:
+            nodes = self._nodes
+            try:
+                filled = blueprint.fill(inputs, hidden)
+                body = _rename(filled, _RENAMED) if table is AUTOMATION else filled
+                self.effective[id(result)] = self._fields({**body, **own}, table)
+            except (HaiError, _Ambiguous):
+                self._nodes, blueprint = nodes, None
+            self._depth = 0
+        if blueprint is None:
+            self._counts["blueprints_not_expanded"] += 1
+        return result
 
     def _scene_entities(self, raw: Any) -> Any:
         if not isinstance(raw, dict):
@@ -307,7 +369,7 @@ class RuleProjector:
     @staticmethod
     def _entities_of(raw: dict[Any, Any]) -> list[Any]:
         target = raw.get("target")
-        return [*_as_list(raw.get("entity_id")),
+        return [*_as_list(raw.get("entity_id")), raw.get("entity"),
                 *_as_list(target.get("entity_id") if isinstance(target, dict) else None)]
 
     def _value(self, value: Any, kind: str, key: str) -> Any:
@@ -334,6 +396,16 @@ class RuleProjector:
                 return self._cleaner.placeholder("unknown_id", value)
         if kind == "text":
             return self._text(value)
+        if kind.startswith("@"):
+            if isinstance(value, list):
+                return [self._value(v, kind, key) for v in value]
+            if isinstance(value, dict):
+                return self._fields(value, self._nested[kind[1:]])
+            return self._text(value)
+        if kind in ("picture", "address", "account"):
+            return self._private(value, kind)
+        if kind == "ui_action":
+            return self._ui_action(value)
         if kind == "duration":
             return self._fields(value, DURATION) if isinstance(value, dict) else self._text(value)
         if kind == "at":
@@ -345,11 +417,11 @@ class RuleProjector:
         if kind == "vars":
             return self._vars(value)
         if kind == "triggers":
-            return [self._trigger(v) for v in _as_list(value)]
+            return [self._trigger(v) for v in _steps(value)]
         if kind == "conditions":
-            return [self._condition(v) for v in _as_list(value)]
+            return [self._condition(v) for v in _steps(value)]
         if kind == "actions":
-            return [self._action(v) for v in _as_list(value)]
+            return [self._action(v) for v in _steps(value)]
         if kind == "choose":
             return [self._fields(v, CHOICE) for v in _as_list(value)]
         if kind == "blocks":
@@ -406,6 +478,29 @@ class RuleProjector:
         return self._cleaner.placeholder(
             "webhook_id" if kind == "webhook" else "secret", str(value)
         )
+
+    def _private(self, value: Any, kind: str) -> Any:
+        """Hide a whole value whatever it looks like."""
+        if value is None or isinstance(value, bool):
+            return value
+        if isinstance(value, list):
+            return [self._private(v, kind) for v in value]
+        text = json.dumps(value, sort_keys=True, default=str) if isinstance(value, dict) else str(value)
+        return self._cleaner.placeholder(
+            {"picture": "image", "address": "url", "account": "user"}[kind], text)
+
+    def _ui_action(self, raw: Any) -> Any:
+        if not isinstance(raw, dict):
+            return self._omit("unexpected_type")
+        raw = _rename(raw, {"service": "perform_action", "service_data": "data"})
+        data = raw.pop("data", None)
+        result = self._fields(raw, UI_ACTION)
+        if data:
+            name = raw.get("perform_action")
+            domain = name.split(".")[0] if isinstance(name, str) else ""
+            result["data"] = self._vars(data) if domain == "script" else self._fields(
+                data, {**_COMMON, **DATA.get(domain, {})})
+        return result
 
     def _vars(self, value: Any) -> Any:
         if not isinstance(value, dict):

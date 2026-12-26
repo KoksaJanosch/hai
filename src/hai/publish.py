@@ -23,7 +23,8 @@ ENTRIES = (
     "AGENTS.md", "README.md", "context.md", "system.json", "export-report.json",
     "floors.json", "areas.json", "labels.json", "devices.json", "entities.json",
     "persons.json", "zones.json", "helpers.json",
-    "automations.yaml", "scripts.yaml", "scenes.yaml", "dependencies.json",
+    "automations.yaml", "scripts.yaml", "scenes.yaml", "blueprint-rules.yaml",
+    "dashboards.yaml", "dependencies.json",
 )
 STATIC = {"AGENTS.md", "README.md"}
 

@@ -1,4 +1,4 @@
 """HAI: offline export of Home Assistant configuration for AI."""
 
-__version__ = "0.2.1"
-FORMAT_VERSION = "1.2"
+__version__ = "0.3.0"
+FORMAT_VERSION = "1.3"

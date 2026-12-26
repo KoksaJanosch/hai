@@ -10,7 +10,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import FORMAT_VERSION, __version__, config_entries
+from . import FORMAT_VERSION, __version__, config_entries, dashboards
+from .blueprints import Blueprint, read_blueprints
 from .config_entries import HelperEntry, read_helper_entries
 from .errors import HaiError
 from .graph import Graph
@@ -34,6 +35,7 @@ class Options:
     exclude_domains: frozenset[str] = frozenset()
     exclude_entities: frozenset[str] = frozenset()
     ui_helpers: bool = True
+    dashboards: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,8 @@ class _Sources:
     entries: list[HelperEntry]
     entry_counts: Counter[str]
     templates: list[dict[str, Any]]
+    blueprints: dict[tuple[str, str], Blueprint]
+    dashboards: list[tuple[dict[str, Any], dict[str, Any] | None]]
     warnings: list[str]
 
 
@@ -89,6 +93,10 @@ def _read(reader: SourceReader, options: Options) -> _Sources:
             unread[section] = "source_missing"
         elif isinstance(rules[section], Unsupported):
             unread[section] = "unsupported"
+
+    blueprints, complete = read_blueprints(reader, rules)
+    if not complete:
+        warnings.append("blueprints_incomplete")
 
     # An unknown version of an optional source leaves it out and is reported.
     def optional(name: str, parse: Callable[[Any], Any], section: str | None = None) -> Any:
@@ -137,9 +145,18 @@ def _read(reader: SourceReader, options: Options) -> _Sources:
             incomplete = True
         if incomplete:
             warnings.append("yaml_templates_incomplete")
+    shown: list[tuple[dict[str, Any], dict[str, Any] | None]] = []
+    if options.dashboards:
+        index = optional(dashboards.INDEX, dashboards.index_items, "dashboards") or []
+        heads = [(i, f"{dashboards.DEFAULT}.{i['id']}") for i in index]
+        if not any(i.get("url_path") == dashboards.DEFAULT for i in index):
+            heads.insert(0, ({"url_path": dashboards.DEFAULT}, dashboards.DEFAULT))
+        for head, key in heads:
+            shown.append((head, optional(
+                key, lambda d, k=key: dashboards.dashboard_config(d, k), "dashboards")))
     return _Sources(
         ha_version, registries, lists, unread, rules, stored, entries, entry_counts,
-        templates, warnings)
+        templates, blueprints, shown, warnings)
 
 
 def _named(
@@ -175,7 +192,7 @@ def build(
 
     # Everything any rule, helper or person mentions. Used for selection only, never exported.
     used = frozenset(t.rstrip(".:-") for t in TOKEN.findall(repr((
-        sources.rules, sources.stored, sources.entries, sources.templates, sources.lists))))
+        sources.rules, sources.stored, sources.entries, sources.templates, sources.lists, sources.dashboards))))
 
     # The first pass finds the values to hide, the second one hides them everywhere.
     for _ in range(2):
@@ -189,7 +206,7 @@ def build(
             exclude_entities=options.exclude_entities,
             used=used,
         )
-        projector = RuleProjector(cleaner, counts)
+        projector = RuleProjector(cleaner, counts, sources.blueprints, dashboards.NESTED)
         places = {
             kind: [] if kind in options.exclude_domains else project_places(
                 sources.lists[kind], kind, registries, cleaner, projector, counts)
@@ -200,6 +217,7 @@ def build(
         raw_scripts = projector.scripts(readable["scripts"])
         raw_scenes = projector.scenes(readable["scenes"])
         raw_automations = projector.automations(readable["automations"])
+        boards = dashboards.project_dashboards(sources.dashboards, projector)
         automations = _named([(str(r.get("id")), r) for r in raw_automations],
                              "automation", registries, options, counts)
         scenes = _named([(str(r.get("id")), r) for r in raw_scenes],
@@ -207,6 +225,8 @@ def build(
         scripts = _named(list(raw_scripts.items()), "script", registries, options, counts)
 
     kept_scripts = {k: v for k, v in raw_scripts.items() if any(v is r for _, r in scripts)}
+    effective = {name: projector.effective[id(rule)] for name, rule in (*automations, *scripts)
+                 if id(rule) in projector.effective}
     graph = Graph(registries)
     graph.know_groups(helpers)
     for person in places["person"]:
@@ -214,21 +234,25 @@ def build(
     for helper in helpers:
         graph.add_helper(helper)
     for name, rule in automations:
-        graph.add(name, rule)
+        graph.add(name, effective.get(name, rule))
     for name, rule in scripts:
-        graph.add_script(name, rule)
+        graph.add_script(name, effective.get(name, rule))
     for name, rule in scenes:
         graph.add_scene(name, rule)
     dependencies = graph.result()
+    from_blueprint = {name: effective[name] for name, _ in (*automations, *scripts) if name in effective}
 
     contents = {
         "floors": registries.floors, "areas": registries.areas, "labels": registries.labels,
         "persons": places["person"], "zones": places["zone"],
         "devices": registries.devices, "entities": registries.entities,
         "helpers": helpers, "automations": automations, "scripts": scripts, "scenes": scenes,
+        "blueprint_rules": from_blueprint, "dashboards": boards,
         "dependencies": dependencies["edges"],
     }
     sections = {name: "included" if value else "empty" for name, value in contents.items()}
+    if not options.dashboards:
+        sections["dashboards"] = "disabled"
     limitations = []
     for name, state in sources.unread.items():
         sections[name] = state
@@ -249,6 +273,8 @@ def build(
     if any(k.startswith("rule_") for k in counts):
         limitations.append("Some rule parts are missing and marked `hai_omitted`.")
         warnings.append("rules_incomplete")
+    if counts["blueprints_not_expanded"]:
+        limitations.append("Some rules made from a blueprint show only their inputs.")
     if cleaner.counts["replaced_unknown_id"]:
         limitations.append("`<unknown_id_n>` in a rule is a device or entity that no longer exists. "
                            "That step does not work and the user should pick the target again.")
@@ -264,8 +290,10 @@ def build(
         "AGENTS.md": AGENTS_MD,
         "README.md": README_MD,
         "context.md": render_context(
-            registries, [r for _, r in automations], [n for n, _ in automations],
-            places, helpers, dict(scripts), dict(scenes), dependencies, sources.ha_version, limitations),
+            registries, [effective.get(n, r) for n, r in automations], [n for n, _ in automations],
+            places, helpers, {n: effective.get(n, r) for n, r in scripts}, dict(scenes), dependencies,
+            sources.ha_version, limitations, frozenset(effective),
+            boards if options.dashboards else None),
         "system.json": to_json({
             "format_version": FORMAT_VERSION, "hai_version": __version__, "run_id": run_id,
             "exported_at": now.astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -283,6 +311,8 @@ def build(
         "automations.yaml": to_yaml([r for _, r in automations]),
         "scripts.yaml": to_yaml(kept_scripts),
         "scenes.yaml": to_yaml([r for _, r in scenes]),
+        "blueprint-rules.yaml": to_yaml(from_blueprint),
+        "dashboards.yaml": to_yaml(boards),
         "dependencies.json": to_json(dependencies),
     }
     files["export-report.json"] = to_json({

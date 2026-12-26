@@ -1,5 +1,10 @@
 # Změny
 
+## 0.3.0
+
+- Automatizace a skripty z blueprintů už nejsou prázdné. `automations.yaml` obsahuje jejich nastavení a nový `blueprint-rules.yaml` ukazuje, co skutečně dělají.
+- Dashboardy: volba **Zahrnout dashboardy** přidá stránky, sekce, karty a jejich entity (`dashboards.yaml`). Ve výchozím stavu je vypnutá. Obrázky, adresy, účty a styly se skryjí.
+
 ## 0.2.1
 
 Opravy podle prvního exportu ze skutečné instalace.

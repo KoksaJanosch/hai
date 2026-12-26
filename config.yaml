@@ -1,5 +1,5 @@
 name: HAI
-version: "0.2.1"
+version: "0.3.0"
 slug: hai
 description: Jednorázový offline export konfigurace pro AI, bez hesel, stavů a historie
 url: https://github.com/KoksaJanosch/hai
@@ -22,11 +22,13 @@ map:
     read_only: false
 options:
   ui_helpers: true
+  dashboards: false
   include_disabled_entities: false
   exclude_domains: []
   exclude_entities: []
 schema:
   ui_helpers: bool
+  dashboards: bool?
   include_disabled_entities: bool
   exclude_domains:
     - match(^[a-z0-9_]+$)

@@ -18,7 +18,7 @@ OUTPUT = Path("/share/ha-ai")
 DATA = Path("/data")
 MAX_OPTIONS = 1024 * 1024
 _DOMAIN = re.compile(r"[a-z0-9_]+")
-_FLAGS = ("ui_helpers", "include_disabled_entities")
+_FLAGS = ("ui_helpers", "include_disabled_entities", "dashboards")
 _LISTS = {"exclude_domains": _DOMAIN, "exclude_entities": ENTITY_ID}
 
 
@@ -40,6 +40,7 @@ def parse_options(document: Any) -> Options:
         exclude_domains=frozenset(document.get("exclude_domains", [])),
         exclude_entities=frozenset(document.get("exclude_entities", [])),
         ui_helpers=document.get("ui_helpers", True),
+        dashboards=document.get("dashboards", False),
     )
 
 

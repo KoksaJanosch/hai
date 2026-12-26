@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 import stat
 from pathlib import Path
 
@@ -35,6 +36,20 @@ SOURCES: dict[str, int] = {
     )},
 }
 
+# Dashboards are read only when their option is on, blueprints only when a rule uses them.
+DASHBOARD = re.compile(r"\.storage/lovelace(?:_dashboards|\.[a-z0-9_\-]{1,100})?")
+_PART = r"(?!\.)[\w\-. ()+&,!']{1,120}"
+BLUEPRINT = re.compile(rf"blueprints/(?:automation|script)/(?:{_PART}/){{0,4}}{_PART}\.yaml")
+
+
+def _limit(name: str) -> int | None:
+    if name in SOURCES:
+        return SOURCES[name]
+    if DASHBOARD.fullmatch(name):
+        return 16 * MIB
+    return 2 * MIB if BLUEPRINT.fullmatch(name) else None
+
+
 _POSIX = os.name == "posix"
 _REPARSE = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x400)
 
@@ -57,15 +72,19 @@ class SourceReader:
         self._root = root
         self._seen: dict[str, tuple[int, int, int, int] | None] = {}
 
+    @staticmethod
+    def is_blueprint(name: str) -> bool:
+        return BLUEPRINT.fullmatch(name) is not None
+
     def read(self, name: str) -> bytes | None:
         """Return the content of an allowlisted source, or None when missing."""
-        if name not in SOURCES:
+        limit = _limit(name)
+        if limit is None:
             raise HaiError("source_not_allowed")
         fd = self._open(name)
         if fd is None:
             self._seen[name] = None
             return None
-        limit = SOURCES[name]
         with os.fdopen(fd, "rb") as handle:
             before = os.fstat(handle.fileno())
             if not stat.S_ISREG(before.st_mode):

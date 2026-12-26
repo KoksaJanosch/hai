@@ -46,8 +46,8 @@ Při vývoji používej jen syntetická data. Obraz aplikace sestaví `docker bu
 |---|---|
 | Názvy a ID entit, zařízení, oblastí, pater a štítků | Aktuální stavy, historii, logbook, statistiky, záznamy běhů (traces) |
 | Schopnosti entit: třída zařízení, jednotky, podporované režimy, rozsahy | Polohu osob, GPS, souřadnice zón a domova, přítomnost |
-| Automatizace, skripty, scény a pomocníky včetně šablon a skupin vytvořených v UI | Hesla, tokeny, `secrets.yaml`, webhook ID, URL, IP a MAC adresy, sériová čísla |
-| Statický graf vazeb a možné konflikty | Kamery, média, zálohy, databázi, logy, nastavení ostatních integrací |
+| Automatizace (i z blueprintů), skripty, scény, volitelně dashboardy a pomocníky včetně šablon a skupin vytvořených v UI | Hesla, tokeny, `secrets.yaml`, webhook ID, URL, IP a MAC adresy, sériová čísla |
+| Statický graf vazeb a možné konflikty | Obrázky, kamery, média, zálohy, databázi, logy, nastavení ostatních integrací |
 | Verzi HA Core pro správnou syntaxi návrhů | Žádný kanál zpět: účet, token, API, SSH ani síťový přístup |
 
 Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/security.md).

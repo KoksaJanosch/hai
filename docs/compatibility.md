@@ -13,6 +13,7 @@
 | 0.2.0 | 1.1 | 2026.12.2 | kontejner | — / 2026.12.4 | HA Core v izolovaném kontejneru, domácnost vytvořená přes jeho API. Export aplikací na amd64 i aarch64 (emulace) prošel. Manifest přijal validátor Supervisoru. |
 | 0.2.0 | 1.1 | 2026.12.2 | instalace | 18.4 / 2026.12.4 | Instalace z veřejného repozitáře a ruční export u vlastníka prošly. Nalezené chyby opravuje 0.2.1. |
 | 0.2.1 | 1.2 | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu a Windows |
+| 0.3.0 | 1.3 | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu a Windows, blueprinty i na dvou vzorech z Core 2026.12.2 |
 
 Druh ověření: `simulované` (syntetické vstupy v testech), `kontejner` (skutečný HA Core bez HA OS) nebo `instalace` (oddělená testovací instalace HA OS). Verze HA OS a Supervisoru se uvádějí jen u instalačních testů.
 
@@ -28,6 +29,7 @@ Druh ověření: `simulované` (syntetické vstupy v testech), `kontejner` (skut
 | `person` | 2 | 1 | jen aktuální verze | jiná verze se vynechá a vykáže |
 | `zone` | 1 | 1 | jen aktuální verze | jiná verze se vynechá a vykáže |
 | pomocníci `input_*`, `counter`, `timer`, `schedule` | 1 | 1, `input_select` také 2 | jen aktuální verze | |
+| `lovelace`, `lovelace_dashboards`, `lovelace.<id>` | 1 | 1 | jen aktuální verze | jiná verze se vynechá a vykáže |
 | `core.config_entries` (jen pomocníci) | 1 | 5 | jen aktuální verze | jiná verze se vynechá a vykáže |
 
 ## Syntaxe YAML

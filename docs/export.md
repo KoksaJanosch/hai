@@ -2,7 +2,7 @@
 
 [Úvod](../README.md) · [Architektura](design.md) · [Bezpečnostní model](security.md) · [Kompatibilita](compatibility.md) · [Pokyny agentům](../AGENTS.md)
 
-Formát `1.2`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat C (Configuration), P (Personal), S (Secrets) a L (Live) definuje [bezpečnostní model](security.md#třídy-dat).
+Formát `1.3`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat C (Configuration), P (Personal), S (Secrets) a L (Live) definuje [bezpečnostní model](security.md#třídy-dat).
 
 ## Obsah archivu
 
@@ -22,7 +22,8 @@ Názvy položek jsou pevné. Nepoužívej uživatelské názvy cest, komentáře
 | `helpers.json` | Pomocníci z `.storage` s deklarovanými mezemi a volbami, včetně definic skupin a šablon z UI. |
 | `automations.yaml`, `scripts.yaml`, `scenes.yaml` | Filtrovaná pravidla ve tvaru vložitelném do HA. |
 | `dependencies.json` | Graf vazeb, zapisovatelé na entitu, nevyřešené cíle. |
-| Později | `blueprints/`, `templates.yaml`, `dashboards/` se samostatnými projekcemi. |
+| `blueprint-rules.yaml` | Pravidla z blueprintů s dosazenými vstupy, podle `entity_id`. |
+| `dashboards.yaml` | Dashboardy při `dashboards: true`, jinak prázdné. |
 
 `review.html` pro náhled změn (fáze 3) do archivu nepatří, dodává se zvlášť.
 
@@ -45,8 +46,10 @@ Povinné jsou `AGENTS.md`, `README.md`, `system.json` a `export-report.json`. Ka
 | `.storage/core.config_entries`, jen [definice pomocníků](#pomocníci-z-config-entries) a jen při `ui_helpers: true` | `helpers.json` | 2 |
 | `configuration.yaml`, jen klíč `template`, dále `templates.yaml` a `template.yaml`, jen při `ui_helpers: true` | `helpers.json` | 2 |
 | `scripts.yaml`, `scenes.yaml` | stejnojmenné | 2 |
+| `blueprints/automation/…`, `blueprints/script/…`, jen soubory použité v pravidlech | `blueprint-rules.yaml` | 3 |
+| `.storage/lovelace`, `lovelace_dashboards`, `lovelace.<id>`, jen při `dashboards: true` | `dashboards.yaml` | 3 |
 
-**Nikdy se neotevírá:** `secrets.yaml`, `.storage/auth*`, `core.config`, `core.restore_state`, `trace.*`, `http*`, `cloud`, `onboarding`, `application_credentials`, `mobile_app`, `lovelace*` (do fáze 3), databáze včetně `-wal` a `-shm`, logy, zálohy, `.cloud`, `.ssh`, `tts/`, `www/`, média, klíče a certifikáty.
+**Nikdy se neotevírá:** `secrets.yaml`, `.storage/auth*`, `core.config`, `core.restore_state`, `trace.*`, `http*`, `cloud`, `onboarding`, `application_credentials`, `mobile_app`, `lovelace_resources`, databáze včetně `-wal` a `-shm`, logy, zálohy, `.cloud`, `.ssh`, `tts/`, `www/`, média, klíče a certifikáty.
 
 ## Projekce polí
 
@@ -145,6 +148,14 @@ Struktura se zachovává ve tvaru vložitelném do HA: `id`, `alias`, `descripti
 - Texty notifikací a TTS jsou třída P a exportují se po vyčištění. Cíle notifikací s telefonními čísly a e-maily ⇢ zástupce.
 - Volání `shell_command`, `rest_command` a podobných se zachová jen jako název akce. Jejich definice se nečtou.
 
+### Blueprinty
+
+Pravidlo si v `automations.yaml` nebo `scripts.yaml` ponechá `use_blueprint` s cestou a vstupy, takže ho lze vložit zpět. Vstup se čistí podle svého selektoru: akce, spouštěče, podmínky a cíle mají stejné tabulky jako v pravidlech, pole typu heslo se skryje. U vstupu bez známého selektoru zůstanou jen čísla a známá ID. Pravidlo s dosazenými vstupy je v `blueprint-rules.yaml` a tvoří graf vazeb. Autor, zdrojová adresa a popisy blueprintu se neexportují. Cesta smí mít nejvýš pět částí, žádné `..` ani skryté složky.
+
+### Dashboardy
+
+Exportuje se název, cesta, práva a obsah stránek: sekce, karty, odznaky, řádky, akce a podmínky viditelnosti podle tabulek v `src/hai/dashboards.py`. Obrázky a pozadí ⇢ `<image_n>`, adresy ⇢ `<url_n>`, uživatelé ⇢ `<user_n>`. Data akcí mají stejné tabulky jako v automatizacích. Neznámé pole, například `card_mod`, se vynechá a karta dostane `hai_omitted`. Vzhled (`theme`) a zdroje karet se neexportují. Dashboardy v režimu YAML se nečtou.
+
 ### Scény
 
 Exportuje se `id`, `name` a pro každou entitu jen cílové atributy podle domény: `light` (`state`, `brightness`, `color_temp_kelvin`, `hs_color`, `rgb_color`, `effect`), `cover` (`state`, `position`, `tilt_position`, `current_position`, `current_tilt_position`), `climate` (`state`, `hvac_mode`, `temperature`, `target_temp_low`, `target_temp_high`, `preset_mode`, `fan_mode`), `fan` (`state`, `percentage`, `preset_mode`), `media_player` (`state`, `source`, `volume_level`) a jinak jen `state`. Entity, které scéna nemůže nastavit (např. `sensor`, `binary_sensor`, `person`, `device_tracker`), se vynechají, protože jejich hodnota je jen snímek stavu. Vše ostatní, například `friendly_name`, `supported_features`, `entity_picture` a `media_content_id`, se vynechá. Editor scén ukládá snímek okamžitého stavu, a proto tu platí přísný allowlist.
@@ -173,6 +184,7 @@ Každý zástupce má pořadové číslo podle prvního výskytu. Stejná hodnot
 | `<url_1>`, `<ip_1>`, `<mac_1>` | Adresy včetně URL v šablonách |
 | `<email_1>`, `<phone_1>` | Kontakty v textech a cílech |
 | `<webhook_id_1>` | ID webhooku |
+| `<image_1>`, `<user_1>` | Obrázek a účet v dashboardu |
 | `<identifier_1>` | MAC, sériové číslo nebo jiný identifikátor zařízení opsaný v názvu či textu. V `entity_id` zůstává, protože bez něj by ID nefungovalo. |
 | `<unknown_id_1>` | Odkaz na zařízení nebo entitu, která v registru není. Pravidlo v tomto kroku nefunguje. |
 | `<excluded>` | Odkaz na entitu vyloučenou volbami |
@@ -195,7 +207,7 @@ Statický text `AGENTS.md` v archivu musí příjemci sdělit:
 ## Pravidla vstupu
 
 - Odmítni absolutní cesty od uživatele, únik přes `..`, symbolické odkazy v libovolné části cesty, speciální soubory a záměnu cesty mezi ověřením a otevřením. Stejně chraň výstup.
-- Bezpečný YAML parser bez konstrukce objektů a vykonávání kódu. Tagy HA: `!secret` a `!env_var` ⇢ `<secret_n>` bez čtení hodnoty. `!include*` ve výchozím stavu nerozbalovat a vykázat jako `unsupported`. `!input` jen v blueprintech (fáze 3). Neznámý tag zastaví zpracování souboru.
+- Bezpečný YAML parser bez konstrukce objektů a vykonávání kódu. Tagy HA: `!secret` a `!env_var` ⇢ `<secret_n>` bez čtení hodnoty. `!include*` ve výchozím stavu nerozbalovat a vykázat jako `unsupported`. `!input` jen v blueprintech. Neznámý tag zastaví zpracování souboru.
 - Konečné limity počtu a velikosti vstupů, hloubky, YAML aliasů, času a paměti. Duplicitní klíče, nejednoznačné parsování a překročení limitů zastaví běh.
 
 ## Pravidla výstupu
@@ -209,13 +221,14 @@ Statický text `AGENTS.md` v archivu musí příjemci sdělit:
 ## Volby aplikace
 
 ```yaml
-ui_helpers: true           # definice skupin, šablon aj. z core.config_entries
+ui_helpers: true           # definice skupin, šablon aj.
+dashboards: false          # stránky a karty
 include_disabled_entities: false
 exclude_domains: []
 exclude_entities: []
 ```
 
-Volby mohou rozsah jen zúžit. Ochrany tříd S a L nelze vypnout. Vyloučená entita zmizí ze všech souborů včetně grafu. Odkazy na ni v pravidlech se nahradí `<excluded>`. Neznámé volby zastaví běh.
+Rozšířit rozsah smí jen `dashboards` a `include_disabled_entities`, ostatní volby ho zužují. Ochrany tříd S a L nelze vypnout. Vyloučená entita zmizí ze všech souborů včetně grafu. Odkazy na ni v pravidlech se nahradí `<excluded>`. Neznámé volby zastaví běh.
 
 ## Kompatibilita při každém ručním exportu
 

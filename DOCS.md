@@ -8,7 +8,7 @@ Vytvoří jednorázový balíček s popisem tvé konfigurace Home Assistantu pro
 2. Na kartě **Protokol** zkontroluj, že je tam `Export hotový`.
 3. Přes Sambu nebo jinou správu souborů otevři složku `share/ha-ai` a zkopíruj `hai-context.zip` do počítače.
 4. Rozbal ho a projdi `context.md`. Jsou v něm názvy místností, zařízení a zón i jména osob.
-5. Do chatu s AI vlož `context.md`. Když má AI upravit existující automatizaci, přidej i `automations.yaml`.
+5. Do chatu s AI vlož `context.md`. Když má AI upravit existující automatizaci, přidej i `automations.yaml`. Když má upravit dashboard, zapni volbu `dashboards` a přidej `dashboards.yaml`.
 6. Návrh zkontroluj a vlož do HA sám: **Nastavení → Automatizace → Vytvořit → Upravit v YAML**.
 
 Po změně konfigurace spusť aplikaci znovu. Starý archiv se přepíše. Až ho nebudeš potřebovat, smaž ho.
@@ -18,6 +18,7 @@ Po změně konfigurace spusť aplikaci znovu. Starý archiv se přepíše. Až h
 | Volba | Výchozí | Význam |
 |---|---|---|
 | `ui_helpers` | zapnuto | Definice skupin, šablon a dalších pomocníků. Patří sem i šablony z `configuration.yaml`. HAI kvůli nim čte dva soubory, ve kterých mohou být i přihlašovací údaje. Převezme z nich jen vyjmenovaná pole pomocníků. Po vypnutí se soubory vůbec neotevřou. |
+| `dashboards` | vypnuto | Přidá dashboardy, aby AI mohla poradit i se vzhledem. Obrázky, adresy a účty se skryjí, neznámá nastavení doplňkových karet se vynechají. |
 | `include_disabled_entities` | vypnuto | Exportuje i entity vypnuté v HA. |
 | `exclude_domains` | prázdné | Domény, které v exportu nebudou. Pro osoby a zóny napiš `person` a `zone`. |
 | `exclude_entities` | prázdné | Jednotlivé entity, například `lock.vchod`. |
@@ -56,6 +57,7 @@ Nový archiv nevznikne a předchozí zůstane. V protokolu je jeden z kódů:
 Varování nejsou chyby. Říkají, co v exportu chybí, a podrobnosti jsou v `export-report.json`. Dvě stojí za pozornost:
 
 - `rules_with_missing_targets`: některé pravidlo míří na odstraněné zařízení nebo entitu. V `automations.yaml` najdi `<unknown_id_…>` a v HA vyber cíl znovu.
+- `blueprints_incomplete`: některý použitý blueprint se nepodařilo přečíst. AI uvidí jen část jeho nastavení.
 - `yaml_templates_incomplete`: část šablon je v souborech, které HAI nečte (`packages`, `!include_dir_…`).
 
 ## Co HAI nedělá

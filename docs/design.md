@@ -34,6 +34,8 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 | 2026-12-25 | **Podporuje se amd64 i aarch64.** | Kód nezávisí na architektuře a základní obraz existuje pro obě. |
 | 2026-12-26 | **Šablony se čtou i z `configuration.yaml`, `templates.yaml` a `template.yaml`.** Z `configuration.yaml` jen klíč `template`. Řídí to volba `ui_helpers`. | Vlastník schválil doplnění chybějících definic šablon. Soubor může obsahovat přihlašovací údaje, proto ho čte jediný modul a ostatní klíče zahazuje. |
 | 2026-12-26 | **Cizí majáky iBeacon se neexportují**, pokud nejsou pojmenované, zařazené nebo použité v pravidle. | Jde o zařízení cizích lidí a v prvním skutečném exportu tvořily pětinu řádků souhrnu. |
+| 2026-12-26 | **Dashboardy se exportují volitelně (`dashboards`, výchozí vypnuto).** Obrázky, adresy, účty a styly se nahradí nebo vynechají. | Vlastník chce od AI rady i ke vzhledu. Obsahují ale volné texty a adresy, proto se zapínají výslovně. |
+| 2026-12-26 | **Čtou se blueprinty, které používá některé pravidlo.** Vstupy se dosadí a výsledek je v `blueprint-rules.yaml`. | V prvním skutečném exportu chyběl obsah čtvrtiny automatizací. Cesta pochází z pravidla, proto ji hlídá přísný vzor bez `..` a skrytých složek. |
 
 ## Technická rozhodnutí pro první verzi
 
@@ -76,6 +78,8 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 | `safe_fs` | Allowlist zdrojů, bezpečné otevření (POSIX `O_NOFOLLOW`, `dir_fd`), limity, kontrola změny souboru |
 | `yaml_loader` | Bezpečný loader s detekcí duplicitních klíčů, limitem aliasů a hloubky a obsluhou tagů HA |
 | `yaml_templates` | Jediné místo, které čte `configuration.yaml`. Vrací jen šablonové entity |
+| `blueprints` | Čtení použitých blueprintů a dosazení vstupů |
+| `dashboards` | Projekce dashboardů |
 | `sources` | Čtení a ověření verzí jednotlivých registrů a YAML souborů |
 | `config_entries` | Jediné místo, které čte `core.config_entries`. Vrací jen povolené definice pomocníků a počty vynechaných, chyby převádí na kódy bez obsahu |
 | `projection` | Deklarativní tabulky povolených polí, čistič hodnot, číslování zástupců |
@@ -90,7 +94,7 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 0. **Ověření přínosu.** Ručně napsaný syntetický [`context.md`](../examples/krok-0/context.md) a [úlohy](../examples/krok-0/ukoly.md) pro AI. Podle výsledků upravit formát před kódováním.
 1. **Offline prototyp.** `safe_fs`, `yaml_loader`, projekce registrů entit, zařízení a oblastí a automatizací, `context.md`, validace a ZIP nad syntetickými soubory. Testy audit hookem a kanárky, CI na Linuxu. Bez instalace HA.
 2. **První použitelná verze.** Patra, štítky, osoby, zóny bez souřadnic, skripty, scény, pomocníci z `.storage` včetně skupin a šablon z UI, graf vazeb a `AGENTS.md` archivu. Balení pro HA OS, ruční spuštění, návod pro uživatele, tabulka kompatibility.
-3. **Rozšíření pokrytí a náhled změn.** Blueprinty a automatizace z nich, YAML šablonové entity, bezpečná podmnožina `!include` s explicitními cestami, detekce packages, volitelně dashboardy. Každý nový zdroj vyžaduje vlastní projekci a testy. Formát `changes.yaml` v pokynech pro AI a offline `review.html` s rozdílem, přijetím nebo odmítnutím každé změny a exportem přijatého YAML.
+3. **Rozšíření pokrytí a náhled změn.** Bezpečná podmnožina `!include` s explicitními cestami, detekce packages. Každý nový zdroj vyžaduje vlastní projekci a testy. Formát `changes.yaml` v pokynech pro AI a offline `review.html` s rozdílem, přijetím nebo odmítnutím každé změny a exportem přijatého YAML.
 4. **Pozdější možnosti.** Výběr sekcí v UI aplikace, porovnání dvou ručně získaných exportů (`diff`), profil `strict`. Přístup k API, živé řízení a síťové služby jsou mimo zadání.
 
 Před vydáním doplnit otestované verze HA a registrů do [tabulky kompatibility](compatibility.md), limity podle měření, instalační postup a ověřené chování při chybě. Nevydávat návrh za otestovanou funkci.
@@ -98,7 +102,6 @@ Před vydáním doplnit otestované verze HA a registrů do [tabulky kompatibili
 ## Otevřené otázky
 
 - **YAML konfigurace mimo standardní soubory.** Packages a `!include_dir_*` v `configuration.yaml`. Varianta: číst z `configuration.yaml` jen klíče nejvyšší úrovně a typy tagů bez hodnot a vykázat nepodporované zdroje.
-- **Dashboardy.** Užitečné pro požadavky na Lovelace, ale obsahují URL, obrázky a volné texty. Jen se samostatnou projekcí a ve výchozím stavu vypnuté.
 - **Vývoj na Windows.** Bezpečné otevírání souborů stojí na POSIX funkcích. Testy symlinků a souběhu poběží v Linuxu (WSL, kontejner, CI). Na Windows se výslovně přeskočí.
 
 ## Primární zdroje

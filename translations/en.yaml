@@ -2,6 +2,9 @@ configuration:
   ui_helpers:
     name: Definitions of UI helpers
     description: Groups, templates and other helpers. HAI reads files that may also hold credentials, and takes only listed helper fields from them.
+  dashboards:
+    name: Include dashboards
+    description: Views, cards and their entities, so that the AI can help with the layout. Addresses, pictures and accounts are hidden.
   include_disabled_entities:
     name: Include disabled entities
     description: Also exports entities disabled in Home Assistant.

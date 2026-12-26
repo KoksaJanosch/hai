@@ -112,14 +112,14 @@ def test_unknown_parts_are_marked_not_copied(home):
     - {cizi_akce: HAI_CANARY_3}
 - id: '2'
   alias: Blueprint
-  use_blueprint: {path: HAI_CANARY_4, input: {}}
+  use_blueprint: {path: HAI_KEEP_4, input: {}}
 """
     files = home.export()
     first, second = yaml.safe_load(files["automations.yaml"])
     assert first["triggers"] == [{"hai_omitted": "unknown_trigger"}]
     assert first["actions"][0]["data"] == {"brightness": 5, "hai_omitted": "unknown_field"}
     assert first["actions"][1] == {"hai_omitted": "unknown_action"}
-    assert second["hai_omitted"] == "blueprint"
+    assert second["use_blueprint"] == {"path": "HAI_KEEP_4", "input": {}}
     assert "CANARY" not in "".join(files.values())
     assert "rules_incomplete" in json.loads(files["export-report.json"])["warnings"]
 

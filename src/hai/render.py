@@ -8,6 +8,7 @@ from collections import Counter
 from typing import Any
 
 from . import FORMAT_VERSION
+from .dashboards import summarize
 from .graph import is_disabled
 from .registries import Registries
 
@@ -26,6 +27,8 @@ This archive describes a Home Assistant configuration. It gives you no access to
 8. The archive has no states or history. Do not claim to know what is happening in the home.
 9. `<unknown_id_1>` marks a device or entity that no longer exists. That step does not work. Tell the user to pick the target again.
 10. If a notification target is missing, ask for it. Only `notify.*` entities and actions used by existing rules are visible.
+11. `blueprint-rules.yaml` shows what rules made from a blueprint do. Change such a rule through `use_blueprint.input` in `automations.yaml`, or offer a separate new rule.
+12. For dashboards return one card, section or view as YAML and say where it belongs. Use standard cards unless the user already has the custom one. Never drop parts marked `hai_omitted`.
 """
 
 README_MD = """\
@@ -35,6 +38,8 @@ Popis konfigurace Home Assistantu pro AI. Neobsahuje aktuální stavy, historii 
 
 - `context.md`: souhrn, který obvykle stačí vložit do chatu.
 - `automations.yaml`, `scripts.yaml`, `scenes.yaml`: plná pravidla. Přilož je, když je má AI upravovat.
+- `blueprint-rules.yaml`: co dělají pravidla vytvořená z blueprintů.
+- `dashboards.yaml`: dashboardy, když je zapneš ve volbách.
 - `helpers.json`: pomocníci včetně definic skupin a šablon.
 - `persons.json`, `zones.json`: osoby a zóny, bez polohy a souřadnic.
 - `export-report.json`: co bylo vynecháno nebo nahrazeno.
@@ -261,6 +266,23 @@ def _places(registries: Registries, places: dict[str, list[dict[str, Any]]]) -> 
     return lines
 
 
+def _dashboards(dashboards: list[dict[str, Any]]) -> list[str]:
+    lines = ["## Dashboards", "", "Full configuration is in `dashboards.yaml`. Ask for it before editing.", ""]
+    for board in dashboards:
+        title = _cell(board.get("title", "Default"))
+        lines.append(f"- {title} (`/{_cell(board.get('url_path', ''))}`)"
+                     + (", generated automatically" if board.get("automatic") or "strategy" in board else ""))
+        views = board.get("views")
+        for number, view in enumerate(views if isinstance(views, list) else []):
+            if not isinstance(view, dict):
+                continue
+            types, entities = summarize(view)
+            shown = ", ".join(f"{_short(t, 40)} ({c}×)" for t, c in types.most_common(12))
+            lines.append(f"  - {_cell(view.get('title') or view.get('path') or number)}"
+                         f" ({_cell(view.get('type', 'masonry'))}): {_cell(shown)}; {len(entities)} entities")
+    return lines
+
+
 def _more_sections(
     helpers: list[dict[str, Any]],
     scripts: dict[str, dict[str, Any]],
@@ -303,6 +325,8 @@ def render_context(
     graph: dict[str, Any],
     ha_version: str | None,
     limitations: list[str],
+    blueprints: frozenset[str] = frozenset(),
+    dashboards: list[dict[str, Any]] | None = None,
 ) -> str:
     """Render the summary for a chat."""
     lines = [
@@ -364,6 +388,9 @@ def render_context(
     lines += _more_sections(helpers, scripts, scenes)
     lines += ["", "## Automations", ""]
     if automations:
+        if blueprints:
+            lines += ["Rules marked (blueprint) are shown with their inputs filled in. "
+                      "Edit them through their inputs, not as YAML.", ""]
         lines += _table("Entity", "Name", "Mode", "Triggered by", "Conditions", "Reads", "Actions")
         reads: dict[str, set[str]] = {}
         for edge in graph["edges"]:
@@ -373,7 +400,8 @@ def render_context(
             calls: list[dict[str, Any]] = []
             _collect_calls(rule.get("actions"), calls)
             lines.append(_row(
-                f"`{name}`", rule.get("alias", "–"), rule.get("mode", "single"),
+                f"`{name}`", rule.get("alias", "–") + (" (blueprint)" if name in blueprints else ""),
+                rule.get("mode", "single"),
                 "; ".join(_trigger(t) for t in rule.get("triggers") or []) or "–",
                 "; ".join(_condition(c) for c in rule.get("conditions") or []) or "–",
                 ", ".join(f"`{r}`" for r in sorted(reads.get(name, ()))) or "–",
@@ -381,6 +409,8 @@ def render_context(
             ))
     else:
         lines.append("None exported.")
+    if dashboards is not None:
+        lines += ["", *_dashboards(dashboards)]
     shared = {k: v for k, v in graph["writers"].items() if len(v) > 1}
     lines += ["", "## Multiple writers", ""]
     lines += [f"- `{k}`: " + ", ".join(f"`{s}`" for s in v) for k, v in shared.items()] or ["None."]
