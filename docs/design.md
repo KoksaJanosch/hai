@@ -32,6 +32,8 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 | 2026-12-25 | **Osoby, zóny, patra, štítky a zbylí pomocníci z UI se exportují** podle [projekce polí](export.md#projekce-polí). `otp` se vynechává. | Vlastník požádal o doplnění chybějících částí. Poloha, účty a obrázky osob zůstávají zakázané. Definice `otp` obsahuje tajný klíč. |
 | 2026-12-25 | **Repozitář je zároveň repozitářem aplikací HA.** Manifest a `Dockerfile` jsou v kořeni a obraz sestaví Supervisor u uživatele. | Vlastník chce repozitář zveřejnit. Není potřeba registr obrazů ani účet navíc. Základní obraz a PyYAML jsou připnuté otiskem. |
 | 2026-12-25 | **Podporuje se amd64 i aarch64.** | Kód nezávisí na architektuře a základní obraz existuje pro obě. |
+| 2026-12-26 | **Šablony se čtou i z `configuration.yaml`, `templates.yaml` a `template.yaml`.** Z `configuration.yaml` jen klíč `template`. Řídí to volba `ui_helpers`. | Vlastník schválil doplnění chybějících definic šablon. Soubor může obsahovat přihlašovací údaje, proto ho čte jediný modul a ostatní klíče zahazuje. |
+| 2026-12-26 | **Cizí majáky iBeacon se neexportují**, pokud nejsou pojmenované, zařazené nebo použité v pravidle. | Jde o zařízení cizích lidí a v prvním skutečném exportu tvořily pětinu řádků souhrnu. |
 
 ## Technická rozhodnutí pro první verzi
 
@@ -73,6 +75,7 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 |---|---|
 | `safe_fs` | Allowlist zdrojů, bezpečné otevření (POSIX `O_NOFOLLOW`, `dir_fd`), limity, kontrola změny souboru |
 | `yaml_loader` | Bezpečný loader s detekcí duplicitních klíčů, limitem aliasů a hloubky a obsluhou tagů HA |
+| `yaml_templates` | Jediné místo, které čte `configuration.yaml`. Vrací jen šablonové entity |
 | `sources` | Čtení a ověření verzí jednotlivých registrů a YAML souborů |
 | `config_entries` | Jediné místo, které čte `core.config_entries`. Vrací jen povolené definice pomocníků a počty vynechaných, chyby převádí na kódy bez obsahu |
 | `projection` | Deklarativní tabulky povolených polí, čistič hodnot, číslování zástupců |

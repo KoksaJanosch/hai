@@ -1,7 +1,7 @@
 configuration:
   ui_helpers:
     name: Definice pomocníků z UI
-    description: Skupiny, šablony a další pomocníci. HAI kvůli nim čte soubor, ve kterém jsou i přihlašovací údaje integrací, a převezme z něj jen vyjmenovaná pole pomocníků.
+    description: Skupiny, šablony a další pomocníci. HAI kvůli nim čte soubory, ve kterých mohou být i přihlašovací údaje, a převezme z nich jen vyjmenovaná pole pomocníků.
   include_disabled_entities:
     name: Zahrnout vypnuté entity
     description: Exportuje i entity, které máš v Home Assistantu vypnuté.

@@ -20,8 +20,9 @@ from .registries import REQUIRED, SUPPORTED, Registries, project_registries, reg
 from .render import AGENTS_MD, README_MD, render_context
 from .rules import RuleProjector
 from .safe_fs import SourceReader
-from .sanitizer import Sanitizer
+from .sanitizer import TOKEN, Sanitizer
 from .yaml_loader import Unsupported, load_json, load_yaml
+from .yaml_templates import read_yaml_templates
 
 _OPTIONAL = {"floors": "core.floor_registry", "labels": "core.label_registry"}
 _LOST = "helper_definition_missing_"
@@ -65,6 +66,7 @@ class _Sources:
     stored: dict[str, list[dict[str, Any]]]
     entries: list[HelperEntry]
     entry_counts: Counter[str]
+    templates: list[dict[str, Any]]
     warnings: list[str]
 
 
@@ -112,6 +114,7 @@ def _read(reader: SourceReader, options: Options) -> _Sources:
     stored: dict[str, list[dict[str, Any]]] = {}
     entries: list[HelperEntry] = []
     entry_counts: Counter[str] = Counter()
+    templates: list[dict[str, Any]] = []
     for kind in STORAGE:
         items = optional(kind, lambda d, k=kind: storage_items(d, k))
         if items is not None:
@@ -125,8 +128,18 @@ def _read(reader: SourceReader, options: Options) -> _Sources:
                 if err.code != "registry_version_unsupported":
                     raise
                 warnings.append("unsupported_config_entries")
+        # HA tolerates more than HAI here, so a problem only leaves the templates out.
+        try:
+            templates, incomplete = read_yaml_templates(reader)
+        except HaiError as err:
+            if not err.code.startswith("yaml_"):
+                raise
+            incomplete = True
+        if incomplete:
+            warnings.append("yaml_templates_incomplete")
     return _Sources(
-        ha_version, registries, lists, unread, rules, stored, entries, entry_counts, warnings)
+        ha_version, registries, lists, unread, rules, stored, entries, entry_counts,
+        templates, warnings)
 
 
 def _named(
@@ -160,6 +173,10 @@ def build(
     warnings = list(sources.warnings)
     readable = {k: None if isinstance(v, Unsupported) else v for k, v in sources.rules.items()}
 
+    # Everything any rule, helper or person mentions. Used for selection only, never exported.
+    used = frozenset(t.rstrip(".:-") for t in TOKEN.findall(repr((
+        sources.rules, sources.stored, sources.entries, sources.templates, sources.lists))))
+
     # The first pass finds the values to hide, the second one hides them everywhere.
     for _ in range(2):
         counts = Counter(sources.entry_counts)
@@ -170,6 +187,7 @@ def build(
             include_disabled=options.include_disabled,
             exclude_domains=options.exclude_domains,
             exclude_entities=options.exclude_entities,
+            used=used,
         )
         projector = RuleProjector(cleaner, counts)
         places = {
@@ -178,7 +196,7 @@ def build(
             for kind in PLACES
         }
         helpers = project_helpers(
-            sources.stored, sources.entries, registries, cleaner, projector, counts)
+            sources.stored, sources.entries, sources.templates, registries, cleaner, projector, counts)
         raw_scripts = projector.scripts(readable["scripts"])
         raw_scenes = projector.scenes(readable["scenes"])
         raw_automations = projector.automations(readable["automations"])
@@ -231,6 +249,13 @@ def build(
     if any(k.startswith("rule_") for k in counts):
         limitations.append("Some rule parts are missing and marked `hai_omitted`.")
         warnings.append("rules_incomplete")
+    if cleaner.counts["replaced_unknown_id"]:
+        limitations.append("`<unknown_id_n>` in a rule is a device or entity that no longer exists. "
+                           "That step does not work and the user should pick the target again.")
+        warnings.append("rules_with_missing_targets")
+    if counts["beacons_omitted"]:
+        limitations.append(f"{counts['beacons_omitted']} unnamed Bluetooth beacons without an area "
+                           "(passing cars, phones) are left out.")
     counts.update({k: len(v) for k, v in contents.items() if k != "dependencies"})
     counts.update(cleaner.counts)
     final = {k: v for k, v in sorted(counts.items()) if v}

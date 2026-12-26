@@ -12,15 +12,33 @@ from typing import Any
 MIN_LEAK_LENGTH = 8
 MAX_NAME = 200
 
-_TOKEN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:\-]*")
+TOKEN = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:\-]*")
 _ALNUM = re.compile(r"[A-Za-z0-9]{8,}")
 _PLACEHOLDER = re.compile(r"<[a-z_]+_\d+>|<excluded>")
 _MARK = re.compile("\ue000(\\d+)\ue001")
 
 _ASSIGNED = re.compile(
-    r"""(?ix)\b(pass(?:word|wd|code)?|heslo|token|secret|api[_-]?key|access[_-]?key|bearer|pin)
+    r"""(?ix)(?<![a-z])(pass(?:word|wd|code)?|heslo|token|secret|api[_-]?key|access[_-]?key|bearer|pin)
     (["']?\s*[:=]\s*["']?|\s+(?=\S*\d))([^\s"'<>,;}{&]{4,})"""
 )
+# A template may compare a secret with a literal: token == 'x', 'x' == token, code in ['x'].
+_SECRET_NAME = (r"(?<![a-z])(?:pass(?:word|wd|code)?|pwd|heslo|token|secret|(?:api|access|auth)[_-]?key"
+                r"|authorization|signature|pin|code|kod)(?![a-z])")
+_LITERAL = r"""'[^'\n]*'|"[^"\n]*"|\d{4,}"""
+_COMPARED = re.compile(
+    rf"(?i)({_SECRET_NAME}[^{{}}\n]{{0,60}}?(?:[=!]=|\bin\b)\s*[\[(]?\s*)((?:{_LITERAL})(?:\s*,\s*(?:{_LITERAL}))*)"
+)
+_COMPARED_LEFT = re.compile(
+    rf"(?i)({_LITERAL})(?=\s*[=!]=\s*[^{{}}'\"\n]{{0,60}}(?:\[?['\"])?{_SECRET_NAME})"
+)
+_QUOTED = re.compile(_LITERAL)
+_RANDOM_LITERAL = re.compile(r"""(?<=['"])(?=[a-z0-9]*[A-Z])(?=[A-Z0-9]*[a-z])(?=(?:[A-Za-z]*\d){2})[A-Za-z0-9]{8,}(?=['"])""")
+# Values that are states, not secrets, even when the entity is called "token".
+PLAIN_STATES = frozenset((
+    "on", "off", "true", "false", "none", "null", "unknown", "unavailable", "home", "not_home",
+    "open", "closed", "locked", "unlocked", "idle", "armed", "disarmed", "pressed", "string",
+))
+_WORDS = re.compile(r"[A-Z]?[a-z]+|[A-Z]+|\d+")
 _URL = re.compile(r"(?i)\b(?:[a-z][a-z0-9+.\-]*://|www\.)[^\s\"'<>]+|/api/webhook/[^\s\"'<>]+")
 _EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
 _MAC = re.compile(r"(?i)(?<![0-9a-z:])(?:[0-9a-f]{2}([:-]))(?:[0-9a-f]{2}\1){4}[0-9a-f]{2}(?![0-9a-z:])")
@@ -60,6 +78,12 @@ def _looks_random(text: str) -> bool:
     return len(core) >= 20 and entropy > 3.5
 
 
+def _is_wordy(text: str) -> bool:
+    """Tell camel-case names such as DisplayedHc1RoomTempDesired from random tokens."""
+    pieces = _WORDS.findall(text)
+    return sum(c.isdigit() for c in text) <= 2 and len(text) >= 4 * len(pieces)
+
+
 class Sanitizer:
     """Holds placeholders and dropped values for one run, in memory only."""
 
@@ -97,7 +121,7 @@ class Sanitizer:
         self.counts[f"replaced_{kind}"] += 1
         return f"<{kind}_{self._numbers[key]}>"
 
-    def clean(self, text: str) -> str:
+    def clean(self, text: str, *, name: bool = False) -> str:
         """Replace everything that looks like a secret, keeping known IDs."""
         text = "".join(
             c for c in text if c in "\n\t" or unicodedata.category(c) not in
@@ -125,9 +149,22 @@ class Sanitizer:
                 return keep(token) + tail
             return match[0]
 
+        def literal(match: re.Match[str]) -> str:
+            quote = match[0][0] if match[0][0] in "'\"" else ""
+            value = match[0].strip(quote) if quote else match[0]
+            if (len(value) < 3 or value.lower() in PLAIN_STATES or value in self.known_ids
+                    or value in self.excluded or _PLACEHOLDER.fullmatch(value)):
+                return match[0]
+            return quote + keep(self.placeholder("secret", value)) + quote
+
+        if "{{" in text or "{%" in text:
+            text = _COMPARED.sub(lambda m: m[1] + _QUOTED.sub(literal, m[2]), text)
+            text = _COMPARED_LEFT.sub(literal, text)
+            text = _RANDOM_LITERAL.sub(
+                lambda m: m[0] if m[0] in self.known_ids else swap("secret")(m), text)
         # Whole URLs go first, so that an ID inside one does not split it.
         text = _URL.sub(swap("url"), text)
-        text = _TOKEN.sub(protect, text)
+        text = TOKEN.sub(protect, text)
         # A value hidden in one field may be repeated in another one.
         for value, kind in sorted(self.dropped.items(), key=lambda i: (-len(i[0]), i[0])):
             if value in text:
@@ -144,7 +181,7 @@ class Sanitizer:
                 lambda m: swap("ip")(m) if _is_ip(m[0]) else m[0], text
             )
         text = _UUID.sub(swap("secret"), text)
-        text = _TOKEN.sub(
+        text = TOKEN.sub(
             lambda m: swap("identifier")(m) if m[0].lower() in self.identifiers else m[0],
             text,
         )
@@ -154,7 +191,8 @@ class Sanitizer:
         )
         text = _PHONE.sub(swap("phone"), text)
         text = _LONG.sub(
-            lambda m: swap("secret")(m) if _looks_random(m[0]) else m[0], text
+            lambda m: swap("secret")(m)
+            if _looks_random(m[0]) and not (name and _is_wordy(m[0])) else m[0], text
         )
         return restore(text)
 
@@ -162,7 +200,7 @@ class Sanitizer:
         """Clean a single-line name and limit its length."""
         if not isinstance(value, str):
             return None
-        text = " ".join(self.clean(value).split())
+        text = " ".join(self.clean(value, name=True).split())
         if len(text) > MAX_NAME:
             self.counts["name_truncated"] += 1
             text = text[: MAX_NAME - 1] + "…"
@@ -174,8 +212,8 @@ class Sanitizer:
             token = match[0].rstrip(".:-")
             return " " if token in self.known_ids else match[0]
 
-        masked = _TOKEN.sub(mask, text)
-        if any(token.rstrip(".:-") in self.excluded for token in _TOKEN.findall(masked)):
+        masked = TOKEN.sub(mask, text)
+        if any(token.rstrip(".:-") in self.excluded for token in TOKEN.findall(masked)):
             return True
         for value in self.dropped:
             for form in (value, value.replace("\\", "\\\\").replace('"', '\\"'),
@@ -184,6 +222,6 @@ class Sanitizer:
                     return True
         return any(
             token.rstrip(".:-").lower() in self.identifiers
-            for pattern in (_TOKEN, _ALNUM)
+            for pattern in (TOKEN, _ALNUM)
             for token in pattern.findall(masked)
         )

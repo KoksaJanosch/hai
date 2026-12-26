@@ -23,6 +23,10 @@ SOURCES: dict[str, int] = {
     "automations.yaml": 16 * MIB,
     "scripts.yaml": 16 * MIB,
     "scenes.yaml": 16 * MIB,
+    # Read by hai.yaml_templates only, and only when UI helpers are enabled.
+    "configuration.yaml": 4 * MIB,
+    "templates.yaml": 16 * MIB,
+    "template.yaml": 16 * MIB,
     # Read by hai.config_entries only, and only when UI helpers are enabled.
     ".storage/core.config_entries": 32 * MIB,
     **{f".storage/{name}": 4 * MIB for name in (

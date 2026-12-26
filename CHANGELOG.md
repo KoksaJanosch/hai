@@ -1,5 +1,17 @@
 # Změny
 
+## 0.2.1
+
+Opravy podle prvního exportu ze skutečné instalace.
+
+- **Bezpečnost:** skryje se i heslo, token nebo kód porovnávaný v šabloně, například `token == '…'` nebo `code == 1234`, a hodnota pomocníka, který má v názvu PIN nebo heslo. Po aktualizaci vytvoř nový export a starý smaž.
+- Cizí majáky Bluetooth (okolní auta, telefony, hodinky) se neexportují. Zůstane jen maják, který máš pojmenovaný, zařazený do oblasti nebo použitý v pravidle.
+- `context.md` je kratší. Zařízení s desítkami hodnot shrne na jeden řádek.
+- Přibyly šablony zapsané v `configuration.yaml` nebo `templates.yaml`.
+- Pravidlo, které míří na odstraněné zařízení, má zástupce `<unknown_id_1>`.
+- Vypnutý krok automatizace se v grafu vazeb nebere jako aktivní.
+- Opravený návod k instalaci, přibylo tlačítko pro přidání repozitáře.
+
 ## 0.2.0
 
 První verze, kterou lze nainstalovat jako aplikaci do Home Assistantu. Experimentální.

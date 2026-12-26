@@ -21,6 +21,11 @@ def slim(edge: dict[str, Any]) -> tuple[str, ...]:
                  ("source", "relation", "target", "via", "action", "unresolved"))
 
 
+def is_disabled(step: Any) -> bool:
+    """A step switched off in the editor is kept in the rule but never runs."""
+    return isinstance(step, dict) and step.get("enabled") is False
+
+
 class Graph:
     """Collects edges from automations to entities."""
 
@@ -70,7 +75,15 @@ class Graph:
     def add_helper(self, helper: dict[str, Any]) -> None:
         for source in helper["entity_ids"]:
             for key, value in (*helper.items(), *helper.get("additional_options", {}).items()):
-                if key in ("kind", "entity_ids", "additional_options", "id", "name"):
+                if key in ("kind", "entity_ids", "additional_options", "id", "name", "defined_in",
+                           "default_entity_id"):
+                    continue
+                if key == "triggers":
+                    for trigger in self._flat(value):
+                        self._reads(source, trigger, "triggered_by")
+                    continue
+                if key == "conditions":
+                    self._reads(source, value, "reads")
                     continue
                 if key == _CONTROLS.get(helper["kind"]):
                     self._reference(source, value, "writes")
@@ -112,6 +125,8 @@ class Graph:
 
     def _flat(self, triggers: Any) -> Iterator[Any]:
         for item in triggers or []:
+            if is_disabled(item):
+                continue
             if isinstance(item, dict) and "triggers" in item:
                 yield from self._flat(item["triggers"])
             else:
@@ -121,6 +136,8 @@ class Graph:
         self.edges.append({"source": source, "relation": relation, "target": target, **extra})
 
     def _reads(self, source: str, value: Any, relation: str) -> None:
+        if is_disabled(value):
+            return
         if isinstance(value, dict):
             for key, item in value.items():
                 if key in ("entity_id", "zone", "entity"):
@@ -207,7 +224,7 @@ class Graph:
     def _action(self, source: str, action: Any) -> None:
         if isinstance(action, str):
             return self._reads(source, action, "reads")
-        if not isinstance(action, dict):
+        if not isinstance(action, dict) or is_disabled(action):
             return None
         for key in ("then", "else", "default", "parallel", "sequence"):
             for item in action.get(key) or []:

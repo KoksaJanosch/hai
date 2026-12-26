@@ -2,7 +2,7 @@
 
 [Úvod](../README.md) · [Architektura](design.md) · [Datový kontrakt](export.md#kompatibilita-při-každém-ručním-exportu)
 
-**Stav:** ověřeno na syntetických vstupech a na souborech, které vytvořil skutečný HA Core v kontejneru se smyšlenou domácností. Instalace přes HA OS ověřená není. Podporu nové verze deklaruj teprve po ověření.
+**Stav:** ověřeno na syntetických vstupech a na souborech, které vytvořil skutečný HA Core v kontejneru se smyšlenou domácností. Verzi 0.2.0 si vlastník nainstaloval přes HA OS. Podporu nové verze deklaruj teprve po ověření.
 
 ## Ověřené verze
 
@@ -11,6 +11,8 @@
 | 0.1.0 (prototyp) | 1.0 (návrh) | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu (Python 3.12) a Windows (Python 3.13) |
 | 0.2.0 | 1.1 | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu a Windows |
 | 0.2.0 | 1.1 | 2026.12.2 | kontejner | — / 2026.12.4 | HA Core v izolovaném kontejneru, domácnost vytvořená přes jeho API. Export aplikací na amd64 i aarch64 (emulace) prošel. Manifest přijal validátor Supervisoru. |
+| 0.2.0 | 1.1 | 2026.12.2 | instalace | 18.4 / 2026.12.4 | Instalace z veřejného repozitáře a ruční export u vlastníka prošly. Nalezené chyby opravuje 0.2.1. |
+| 0.2.1 | 1.2 | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu a Windows |
 
 Druh ověření: `simulované` (syntetické vstupy v testech), `kontejner` (skutečný HA Core bez HA OS) nebo `instalace` (oddělená testovací instalace HA OS). Verze HA OS a Supervisoru se uvádějí jen u instalačních testů.
 

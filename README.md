@@ -4,15 +4,18 @@
 
 HAI umožní používat AI při nastavování chytré domácnosti, aniž by AI získala přístup k Home Assistantu. Na tvůj pokyn vytvoří jednorázový balíček s popisem konfigurace: místnosti, zařízení a jejich schopnosti, entity, automatizace, skripty, scény a pomocníky. Balíček předáš modelu, který podle něj navrhne konkrétní YAML. Ten pak sám zkontroluješ a vložíš do HA.
 
-**Stav projektu** — experimentální verze 0.2.0. Export je vyzkoušený na smyšlené domácnosti vytvořené ve skutečném HA Core 2026.12.2. Instalace přes HA OS zatím ověřená není, viz [kompatibilita](docs/compatibility.md).
+**Stav projektu** — experimentální verze. Vyzkoušené s HA Core 2026.12.2 na HA OS, viz [kompatibilita](docs/compatibility.md).
 
 ## Instalace
 
 Potřebuješ Home Assistant OS na Intel/AMD nebo 64bitovém ARM (Raspberry Pi 4 a 5, Home Assistant Green).
 
-1. V HA otevři **Nastavení → Aplikace → Obchod s aplikacemi**.
-2. Vpravo nahoře v nabídce **⋮** zvol **Repozitáře** a přidej `https://github.com/KoksaJanosch/hai`.
-3. Najdi **HAI**, klikni na **Instalovat** a potom na **Spustit**.
+[![Přidat repozitář do Home Assistantu](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FKoksaJanosch%2Fhai)
+
+1. Klikni na tlačítko výše a přidání repozitáře potvrď.
+2. V obchodu najdi **HAI**, klikni na **Instalovat** a potom na **Spustit**.
+
+Bez tlačítka: otevři **Nastavení → Aplikace** a dole klikni na tlačítko pro instalaci aplikace. Teprve v obchodu, který se otevře, je vpravo nahoře nabídka **⋮**. Zvol **Repozitáře** a přidej `https://github.com/KoksaJanosch/hai`.
 
 Použití, volby a chybové kódy popisuje [návod](DOCS.md).
 

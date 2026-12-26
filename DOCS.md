@@ -17,7 +17,7 @@ Po změně konfigurace spusť aplikaci znovu. Starý archiv se přepíše. Až h
 
 | Volba | Výchozí | Význam |
 |---|---|---|
-| `ui_helpers` | zapnuto | Definice skupin, šablon a dalších pomocníků z UI. HAI kvůli nim čte soubor, ve kterém jsou i přihlašovací údaje integrací. Převezme z něj jen vyjmenovaná pole pomocníků. Po vypnutí se soubor vůbec neotevře. |
+| `ui_helpers` | zapnuto | Definice skupin, šablon a dalších pomocníků. Patří sem i šablony z `configuration.yaml`. HAI kvůli nim čte dva soubory, ve kterých mohou být i přihlašovací údaje. Převezme z nich jen vyjmenovaná pole pomocníků. Po vypnutí se soubory vůbec neotevřou. |
 | `include_disabled_entities` | vypnuto | Exportuje i entity vypnuté v HA. |
 | `exclude_domains` | prázdné | Domény, které v exportu nebudou. Pro osoby a zóny napiš `person` a `zone`. |
 | `exclude_entities` | prázdné | Jednotlivé entity, například `lock.vchod`. |
@@ -53,7 +53,10 @@ Nový archiv nevznikne a předchozí zůstane. V protokolu je jeden z kódů:
 | `output_write_failed`, `output_unavailable` | Do `share/ha-ai` nejde zapsat. Zkontroluj volné místo. |
 | `internal_error` | Chyba v HAI. Nahlas verzi HA a HAI, nikdy ne svoji konfiguraci. |
 
-Varování nejsou chyby. Říkají, co v exportu chybí, a podrobnosti jsou v `export-report.json`.
+Varování nejsou chyby. Říkají, co v exportu chybí, a podrobnosti jsou v `export-report.json`. Dvě stojí za pozornost:
+
+- `rules_with_missing_targets`: některé pravidlo míří na odstraněné zařízení nebo entitu. V `automations.yaml` najdi `<unknown_id_…>` a v HA vyber cíl znovu.
+- `yaml_templates_incomplete`: část šablon je v souborech, které HAI nečte (`packages`, `!include_dir_…`).
 
 ## Co HAI nedělá
 

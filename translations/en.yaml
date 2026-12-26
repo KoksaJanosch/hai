@@ -1,7 +1,7 @@
 configuration:
   ui_helpers:
     name: Definitions of UI helpers
-    description: Groups, templates and other helpers. HAI reads a file that also holds credentials of integrations, and takes only listed helper fields from it.
+    description: Groups, templates and other helpers. HAI reads files that may also hold credentials, and takes only listed helper fields from them.
   include_disabled_entities:
     name: Include disabled entities
     description: Also exports entities disabled in Home Assistant.

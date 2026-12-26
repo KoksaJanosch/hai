@@ -1,5 +1,5 @@
 name: HAI
-version: "0.2.0"
+version: "0.2.1"
 slug: hai
 description: Jednorázový offline export konfigurace pro AI, bez hesel, stavů a historie
 url: https://github.com/KoksaJanosch/hai

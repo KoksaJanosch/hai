@@ -2,7 +2,7 @@
 
 [Úvod](../README.md) · [Architektura](design.md) · [Bezpečnostní model](security.md) · [Kompatibilita](compatibility.md) · [Pokyny agentům](../AGENTS.md)
 
-Formát `1.1`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat C (Configuration), P (Personal), S (Secrets) a L (Live) definuje [bezpečnostní model](security.md#třídy-dat).
+Formát `1.2`. Pole výstupu jsou vyjmenovaná. Co tu není uvedené, se neexportuje. Třídy dat C (Configuration), P (Personal), S (Secrets) a L (Live) definuje [bezpečnostní model](security.md#třídy-dat).
 
 ## Obsah archivu
 
@@ -43,6 +43,7 @@ Povinné jsou `AGENTS.md`, `README.md`, `system.json` a `export-report.json`. Ka
 | `.storage/person`, `.storage/zone` | `persons.json`, `zones.json` | 2 |
 | `.storage/input_boolean`, `input_number`, `input_select`, `input_text`, `input_datetime`, `input_button`, `counter`, `timer`, `schedule` | `helpers.json` | 2 |
 | `.storage/core.config_entries`, jen [definice pomocníků](#pomocníci-z-config-entries) a jen při `ui_helpers: true` | `helpers.json` | 2 |
+| `configuration.yaml`, jen klíč `template`, dále `templates.yaml` a `template.yaml`, jen při `ui_helpers: true` | `helpers.json` | 2 |
 | `scripts.yaml`, `scenes.yaml` | stejnojmenné | 2 |
 
 **Nikdy se neotevírá:** `secrets.yaml`, `.storage/auth*`, `core.config`, `core.restore_state`, `trace.*`, `http*`, `cloud`, `onboarding`, `application_credentials`, `mobile_app`, `lovelace*` (do fáze 3), databáze včetně `-wal` a `-shm`, logy, zálohy, `.cloud`, `.ssh`, `tts/`, `www/`, média, klíče a certifikáty.
@@ -65,6 +66,8 @@ První verze má jediný profil `standard`, uvedený v `system.json`. U každéh
 | `config_entry_id` | Vynechat. Interně slouží jen ke spárování pomocníka z UI s jeho entitou. |
 | `unique_id` | Vynechat. Interně slouží ke spárování automatizací, skriptů, scén a pomocníků s jejich entitou. |
 | `options`, `icon`, časy vytvoření a změn | Vynechat. |
+
+Zařízení iBeacon bez vlastního názvu, oblasti, štítku a použití v pravidle se vynechá i s entitami (`beacons_omitted`).
 
 Entity bez záznamu v registru (YAML bez `unique_id`) se v reportu vykážou jako omezení. Nedohledávají se ve stavech.
 
@@ -126,6 +129,10 @@ V `helpers.json` je druh pomocníka v poli `kind` a jeho entity v `entity_ids`. 
 
 Pomocníci jiných typů a všichni při `ui_helpers: false` zůstávají vidět jako entity. Report uvede počet chybějících definic podle `platform` z registru entit.
 
+### Šablony z YAML
+
+`configuration.yaml` čte jen modul `yaml_templates`. Použije klíč `template` (i `template <název>`) a ostatní klíče zahodí. `!include` rozbalí jen na `templates.yaml` nebo `template.yaml`. Jiné vložení, `packages` a chyba čtení vedou jen k varování `yaml_templates_incomplete`. Pole jsou stejná jako u šablon z UI, navíc `triggers`, `conditions`, `actions`, `variables`, `attributes`, `availability`, `default_entity_id`, `delay_on`, `delay_off`, `auto_off` a `optimistic`. Ikony, obrázky a `unique_id` se vynechají. V `helpers.json` mají `defined_in: configuration.yaml`.
+
 Názvy polí vycházejí ze zdrojového kódu Core 2026.12.2 a 2026.12.3.
 
 ### Automatizace a skripty
@@ -154,7 +161,7 @@ Exportuje se `id`, `name` a pro každou entitu jen cílové atributy podle domé
  "writers":{"climate.bathroom_trv_1":["automation.bathroom_boost","automation.night_mode"]}}
 ```
 
-Vztahy: `triggered_by`, `reads` (podmínka, šablona), `writes` (akce), `calls` (skript, scéna, automatizace). Cíle přes patro, oblast, zařízení a štítek se rozbalí na entity s příznakem `via` podle pravidel HA: skryté entity se vynechají a diagnostické zasáhne jen jejich vlastní štítek. Entity z bloku `exclude` se odečtou. Neznámé patro nebo štítek má `target: null`. Dynamický cíl má `target: null` a důvod bez původního výrazu. Více zapisovatelů na jednu entitu znamená možný konflikt. Graf nedokazuje skutečné pořadí ani použití.
+Vztahy: `triggered_by`, `reads` (podmínka, šablona), `writes` (akce), `calls` (skript, scéna, automatizace). Cíle přes patro, oblast, zařízení a štítek se rozbalí na entity s příznakem `via` podle pravidel HA: skryté entity se vynechají a diagnostické zasáhne jen jejich vlastní štítek. Entity z bloku `exclude` se odečtou. Neznámé patro nebo štítek má `target: null`. Kroky s `enabled: false` vazbu netvoří. Dynamický cíl má `target: null` a důvod bez původního výrazu. Více zapisovatelů na jednu entitu znamená možný konflikt. Graf nedokazuje skutečné pořadí ani použití.
 
 ### Zástupci
 
@@ -167,6 +174,7 @@ Každý zástupce má pořadové číslo podle prvního výskytu. Stejná hodnot
 | `<email_1>`, `<phone_1>` | Kontakty v textech a cílech |
 | `<webhook_id_1>` | ID webhooku |
 | `<identifier_1>` | MAC, sériové číslo nebo jiný identifikátor zařízení opsaný v názvu či textu. V `entity_id` zůstává, protože bez něj by ID nefungovalo. |
+| `<unknown_id_1>` | Odkaz na zařízení nebo entitu, která v registru není. Pravidlo v tomto kroku nefunguje. |
 | `<excluded>` | Odkaz na entitu vyloučenou volbami |
 
 Zástupci jsou platný YAML a v `AGENTS.md` archivu je vysvětlen jejich význam. AI je má v návrzích zachovat a uživatel je doplní z původního pravidla. HA by je jinak mohl uložit jako skutečnou hodnotu, proto `review.html` nevydá YAML s nevyplněným zástupcem ani s uzlem `hai_omitted`.
@@ -194,7 +202,7 @@ Statický text `AGENTS.md` v archivu musí příjemci sdělit:
 
 1. Každý výstupní objekt se vytvoří nově podle tabulky pro svůj typ. Nikdy se nepřenáší celé `data`, `attributes`, `options` ani libovolné vnořené slovníky bez tabulky.
 2. Třídy S a L se neexportují v žádném profilu. Deklarovaná teplota v akci je pravidlo, naměřená teplota je stav.
-3. Čistič hodnot projde všechny exportované řetězce včetně klíčů, aliasů a šablon a nahradí vzory URL, IP, MAC, e-mailů, telefonů, JWT a dlouhých tokenů s vysokou entropií. Čistič je druhá vrstva. Primární ochranu tvoří allowlist polí. Čistič nemění ID, která přesně odpovídají `device_id`, `registry_id`, `entity_id` nebo ID oblasti, štítku, automatizace či scény načtenému z povoleného zdroje. Výjimka platí jen pro celou hodnotu v poli určeném pro ID nebo v literálu šablony.
+3. Čistič hodnot projde všechny exportované řetězce včetně klíčů, aliasů a šablon a nahradí vzory URL, IP, MAC, e-mailů, telefonů, JWT a dlouhých tokenů s vysokou entropií. V šablonách navíc nahradí hodnotu porovnávanou s názvem jako `token`, `heslo`, `pin` nebo `code` a náhodně vypadající text v uvozovkách. Hodnota pomocníka s takovým názvem se skryje i v podmínkách a akcích. Čistič je druhá vrstva. Primární ochranu tvoří allowlist polí. Čistič nemění ID, která přesně odpovídají `device_id`, `registry_id`, `entity_id` nebo ID oblasti, štítku, automatizace či scény načtenému z povoleného zdroje. Výjimka platí jen pro celou hodnotu v poli určeném pro ID nebo v literálu šablony.
 4. Názvy a aliasy mají limit délky a povolené znaky Unicode bez řídicích znaků. Delší hodnota se zkrátí a označí.
 5. Před publikací se ověří celý archiv včetně metadat a reportu: povolená jména položek, schémata, odkazy mezi soubory. Detektor úniků hledá v archivu zahozené hodnoty tříd S a L dlouhé aspoň 8 znaků, i v podobě po escapování JSON a YAML. Nehlásí hodnotu, která je zároveň exportovaným ID třídy C nebo jeho částí, například `unique_id` shodné s `id` automatizace. Kratší hodnoty chrání projekce polí a testy s kanárky. Obsah cizích položek `core.config_entries` mu modul nepředává, tuto cestu kryjí testy s kanárky. Při shodě nebo jiném selhání se nic nepublikuje.
 

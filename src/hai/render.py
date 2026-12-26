@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+import os.path
+import re
+from collections import Counter
 from typing import Any
 
 from . import FORMAT_VERSION
+from .graph import is_disabled
 from .registries import Registries
 
 AGENTS_MD = """\
@@ -20,7 +24,8 @@ This archive describes a Home Assistant configuration. It gives you no access to
 6. For `lock`, `alarm_control_panel`, `cover` (doors, gates), `climate`, `water_heater`, `siren` and anything affecting access or safety, warn about the risk and suggest a manual test.
 7. Keep placeholders such as `<url_1>` and `hai_omitted` nodes unchanged, and list what the user must fill in from the original rule. Never guess them.
 8. The archive has no states or history. Do not claim to know what is happening in the home.
-9. If a notification target is missing, ask for it. Only `notify.*` entities and actions used by existing rules are visible.
+9. `<unknown_id_1>` marks a device or entity that no longer exists. That step does not work. Tell the user to pick the target again.
+10. If a notification target is missing, ask for it. Only `notify.*` entities and actions used by existing rules are visible.
 """
 
 README_MD = """\
@@ -45,6 +50,11 @@ Popis konfigurace Home Assistantu pro AI. Neobsahuje aktuální stavy, historii 
 - Část označená `hai_omitted` v exportu chybí. Takovou automatizaci nevkládej celou, uprav jen potřebná místa.
 - Zkontroluj každou změnu, hlavně u zámků, alarmu, vrat a topení.
 """
+
+
+# A device with more readings than this is summed up in the summary for a chat.
+MAX_READINGS = 15
+_READINGS = ("sensor", "binary_sensor", "device_tracker", "update", "event", "image")
 
 
 def _cell(value: Any) -> str:
@@ -97,7 +107,7 @@ def _collect_calls(node: Any, found: list[dict[str, Any]]) -> None:
     if isinstance(node, list):
         for item in node:
             _collect_calls(item, found)
-    elif isinstance(node, dict):
+    elif isinstance(node, dict) and not is_disabled(node):
         if isinstance(node.get("action"), str):
             found.append(node)
         for value in node.values():
@@ -126,6 +136,8 @@ def _target(call: dict[str, Any]) -> str:
 def _trigger(trigger: Any) -> str:
     if not isinstance(trigger, dict):
         return _short(trigger)
+    if is_disabled(trigger):
+        return f"disabled {trigger.get('trigger', 'trigger')}"
     if "triggers" in trigger:
         return "; ".join(_trigger(t) for t in trigger["triggers"])
     parts = [str(trigger.get("trigger", "omitted"))]
@@ -172,6 +184,10 @@ def _definition(helper: dict[str, Any]) -> str:
             continue
         if key == "additional_options":
             value = "; ".join(f"{k}: {_flat(v)}" for k, v in value.items())
+        elif key == "triggers":
+            value = "; ".join(_trigger(t) for t in value)
+        elif key == "conditions":
+            value = "; ".join(_condition(c) for c in value)
         elif isinstance(value, list) and any(isinstance(v, dict) and "from" not in v for v in value):
             calls: list[dict[str, Any]] = []
             _collect_calls(value, calls)
@@ -196,6 +212,32 @@ def _flat(value: Any) -> str:
 def _calls(calls: list[dict[str, Any]]) -> str:
     return "; ".join(f"{c['action']} ({_target(c) or 'no target'}{_values(c.get('data'))})"
                      for c in calls) or "–"
+
+
+def _group_readings(
+    registries: Registries, graph: dict[str, Any],
+) -> dict[str, list[dict[str, Any]]]:
+    """Pick readings of large devices that no rule uses. They are only summed up."""
+    linked = {e[k] for e in graph["edges"] for k in ("source", "target") if e[k]}
+    by_device: dict[str, list[dict[str, Any]]] = {}
+    for entity in registries.entities:
+        if entity["domain"] in _READINGS and "device_id" in entity and not (
+                entity.get("entity_category") or entity.get("hidden")):
+            by_device.setdefault(entity["device_id"], []).append(entity)
+    return {device: [e for e in members if e["entity_id"] not in linked and "labels" not in e]
+            for device, members in by_device.items() if len(members) > MAX_READINGS}
+
+
+def _reading_line(device: str, members: list[dict[str, Any]]) -> str:
+    # Numbered copies and items of one series share a single word.
+    full = [str(e.get("name", e["entity_id"])) for e in members]
+    shared = os.path.commonprefix(full).rfind(" ") + 1
+    names = Counter(re.split(r"[_ .]", n[shared:])[0] for n in full)
+    shown = ", ".join(f"{_short(n, 40)} ({c}×)" if c > 1 else _short(n, 40)
+                      for n, c in names.most_common(25))
+    more = ", …" if len(names) > 25 else ""
+    return (f"- {_cell(device)}: {len(members)} more readings, see `entities.json`. "
+            f"Kinds: {_cell(shown)}{more}")
 
 
 def _places(registries: Registries, places: dict[str, list[dict[str, Any]]]) -> list[str]:
@@ -270,6 +312,7 @@ def render_context(
         "",
         f"- Format: {FORMAT_VERSION} · Profile: standard · Home Assistant Core: {ha_version or 'unknown'}",
         "- Use only entity IDs listed here. Mark every new helper as new.",
+        "- Devices with many readings are summed up. Ask for `entities.json` when you need one of them.",
         "- Return each automation separately as one YAML object for the Home Assistant UI editor: no leading `-`, no `id`.",
         "- Keep placeholders such as `<url_1>` unchanged and tell the user to fill them in.",
         "- If a notification target is missing, ask the user instead of inventing one.",
@@ -281,6 +324,9 @@ def render_context(
     devices = {d["id"]: d.get("name", "") for d in registries.devices}
     groups: dict[str | None, list[dict[str, Any]]] = {a["id"]: [] for a in registries.areas}
     hidden = 0
+    grouped = _group_readings(registries, graph)
+    summed = {e["entity_id"] for members in grouped.values() for e in members}
+    extra: dict[str | None, dict[str, list[dict[str, Any]]]] = {}
     for entity in registries.entities:
         if entity["domain"] in ("automation", "script", "scene", "person", "zone"):
             continue
@@ -288,7 +334,12 @@ def render_context(
             hidden += 1
             continue
         area = entity.get("area_id")
-        groups.setdefault(area if area in groups else None, []).append(entity)
+        area = area if area in groups else None
+        if entity["entity_id"] in summed:
+            extra.setdefault(area, {}).setdefault(entity["device_id"], []).append(entity)
+            groups.setdefault(area, [])
+            continue
+        groups.setdefault(area, []).append(entity)
     titles = {
         a["id"]: f"{a.get('name', a['id'])} (`{a['id']}`)"
         + (f" · floor `{a['floor_id']}`" if "floor_id" in a else "")
@@ -297,15 +348,19 @@ def render_context(
     }
     for area, members in groups.items():
         lines += ["", f"### {_cell(titles.get(area or '', 'No area'))}", ""]
-        if not members:
+        if not members and area not in extra:
             lines.append("No entities.")
             continue
-        lines += _table("Entity", "Name", "Device", "Capabilities")
+        if members:
+            lines += _table("Entity", "Name", "Device", "Capabilities")
         lines += [
             _row(f"`{e['entity_id']}`", e.get("name", "–"),
                  devices.get(e.get("device_id", ""), "–"), _capabilities(e))
             for e in members
         ]
+        if area in extra:
+            lines += [""] * bool(members) + [
+                _reading_line(devices.get(d) or d, found) for d, found in extra[area].items()]
     lines += _more_sections(helpers, scripts, scenes)
     lines += ["", "## Automations", ""]
     if automations:

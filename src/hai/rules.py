@@ -11,7 +11,7 @@ from collections import Counter
 from typing import Any
 
 from .errors import HaiError
-from .sanitizer import Sanitizer
+from .sanitizer import PLAIN_STATES, Sanitizer
 from .yaml_loader import SecretRef, Unsupported
 
 MAX_DEPTH = 60
@@ -165,6 +165,12 @@ DATA: dict[str, Table] = {
 }
 
 _SENSITIVE_KEY = re.compile(r"(?i)pass|token|secret|api_?key|heslo|webhook|credential|^(pin|code|key)$")
+# Entities whose state is likely an access code, and the fields that hold it.
+_SENSITIVE_ENTITY = re.compile(
+    r"(?:input_text|text|input_number|number|sensor)\.(?:\w*_)?"
+    r"(?:pass|password|passcode|heslo|token|secret|api_?key|pin|code|kod)(?:_\w*)?")
+_STATE_FIELDS = ("state", "to", "from", "not_to", "not_from", "value")
+_HASH = re.compile(r"[0-9a-f]{32}")
 _ACTION_NAME = re.compile(r"[a-z0-9_]+\.[a-z0-9_]+")
 _RENAMED = {"trigger": "triggers", "condition": "conditions", "action": "actions"}
 
@@ -287,13 +293,22 @@ class RuleProjector:
         if self._depth > MAX_DEPTH:
             raise HaiError("rule_too_deep", self._source)
         result: dict[str, Any] = {}
+        guarded = any(isinstance(e, str) and _SENSITIVE_ENTITY.fullmatch(e)
+                      for e in self._entities_of(raw))
         for key in table:
             if key in raw and table[key] != "drop":
-                result[key] = self._value(raw[key], table[key], key)
+                hide = guarded and key in _STATE_FIELDS and table[key] == "text"
+                result[key] = self._value(raw[key], "state_code" if hide else table[key], key)
         if any(key not in table for key in raw):
             result.update(self._omit("unknown_field"))
         self._depth -= 1
         return result
+
+    @staticmethod
+    def _entities_of(raw: dict[Any, Any]) -> list[Any]:
+        target = raw.get("target")
+        return [*_as_list(raw.get("entity_id")),
+                *_as_list(target.get("entity_id") if isinstance(target, dict) else None)]
 
     def _value(self, value: Any, kind: str, key: str) -> Any:
         self._nodes += 1
@@ -305,6 +320,18 @@ class RuleProjector:
             return self._omit("unsupported_tag")
         if kind in ("secret", "webhook", "contact"):
             return self._sensitive(value, kind)
+        if kind == "state_code":
+            if isinstance(value, list):
+                return [self._value(v, kind, "") for v in value]
+            plain = value is None or isinstance(value, bool) or str(value).lower() in PLAIN_STATES
+            return self._text(value) if plain or "{" in str(value) else self._sensitive(value, "secret")
+        if kind == "text" and key in ("device_id", "entity_id"):
+            if isinstance(value, list):
+                return [self._value(v, "text", key) for v in value]
+            if isinstance(value, str) and _HASH.fullmatch(value) and value not in (
+                    self._cleaner.known_ids | self._cleaner.excluded):
+                # The device or entity was removed, so the rule no longer works.
+                return self._cleaner.placeholder("unknown_id", value)
         if kind == "text":
             return self._text(value)
         if kind == "duration":
@@ -465,5 +492,11 @@ class RuleProjector:
         if domain == "script":
             result["data"] = self._vars(data)
         else:
-            result["data"] = self._fields(data, {**_COMMON, **DATA.get(domain, {})})
+            if isinstance(data, dict) and any(
+                    isinstance(e, str) and _SENSITIVE_ENTITY.fullmatch(e)
+                    for e in self._entities_of(raw)):
+                table = {**_COMMON, **DATA.get(domain, {}), "value": "state_code"}
+            else:
+                table = {**_COMMON, **DATA.get(domain, {})}
+            result["data"] = self._fields(data, table)
         return result

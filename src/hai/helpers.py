@@ -10,6 +10,8 @@ from .errors import HaiError
 from .registries import SAFE_ID, Registries
 from .rules import RuleProjector, Table, _t
 from .sanitizer import Sanitizer
+from .yaml_templates import SOURCE as YAML_SOURCE
+from .yaml_templates import TABLES
 
 _DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -88,6 +90,7 @@ def project_places(
 def project_helpers(
     stored: dict[str, list[dict[str, Any]]],
     entries: list[HelperEntry],
+    templates: list[dict[str, Any]],
     registries: Registries,
     cleaner: Sanitizer,
     projector: RuleProjector,
@@ -122,6 +125,18 @@ def project_helpers(
         if entry.incomplete:
             item["hai_omitted"] = "incomplete_definition"
         result.append(item)
+    for raw in templates:
+        entity = registries.by_template_id.get((raw["kind"], str(raw["unique_id"])))
+        if entity is None:
+            wanted = raw["fields"].get("default_entity_id")
+            entity = wanted if wanted in cleaner.known_ids else None
+        if entity in registries.skipped:
+            counts["helpers_skipped"] += 1
+            continue
+        result.append({
+            "kind": "template", "entity_ids": [entity] if entity else [],
+            "template_type": raw["kind"], "defined_in": YAML_SOURCE,
+            **projector.fields(raw["fields"], TABLES[raw["kind"]], YAML_SOURCE)})
     result.sort(key=lambda h: (h["kind"], h["entity_ids"], str(h.get("name"))))
     defined = {e for helper in result for e in helper["entity_ids"]}
     for entity in registries.entities:

@@ -47,6 +47,8 @@ CAPABILITIES: dict[str, tuple[str, ...]] = {
 
 # Registry fields of class S. They are remembered for the leak detector only.
 ENTITY_SECRETS = ("unique_id", "previous_unique_id")
+# Bluetooth beacons of passers-by: cars, watches, phones. HA stores every one it hears.
+BEACON = "ibeacon"
 DEVICE_SECRETS = ("identifiers", "connections", "serial_number", "configuration_url")
 
 
@@ -60,9 +62,28 @@ class Registries:
     # Internal joins, never exported.
     by_registry_id: dict[str, str] = field(default_factory=dict)
     by_unique_id: dict[tuple[str, str], str] = field(default_factory=dict)
+    by_template_id: dict[tuple[str, str], str] = field(default_factory=dict)
     by_config_entry: dict[str, list[str]] = field(default_factory=dict)
     # Excluded and disabled entities, which must not bring their rule along.
     skipped: set[str] = field(default_factory=set)
+
+
+def _strangers(
+    raw_devices: list[dict[str, Any]], raw_entities: list[dict[str, Any]], used: frozenset[str],
+) -> set[str]:
+    """Return beacons nobody named, placed, labelled or used in a rule."""
+    result = set()
+    for raw in raw_devices:
+        identifiers = raw.get("identifiers") or []
+        if identifiers and all(isinstance(i, list) and i and i[0] == BEACON for i in identifiers) and not (
+            raw.get("name_by_user") or raw.get("area_id") or raw.get("labels") or raw.get("id") in used
+        ):
+            result.add(raw.get("id"))
+    for raw in raw_entities:
+        if raw.get("name") or raw.get("area_id") or raw.get("labels") or (
+                raw.get("platform") != BEACON) or {raw.get("entity_id"), raw.get("id")} & used:
+            result.discard(raw.get("device_id"))
+    return result
 
 
 def registry_items(document: Any, key: str, name: str) -> list[dict[str, Any]]:
@@ -129,6 +150,7 @@ def project_registries(
     include_disabled: bool = False,
     exclude_domains: frozenset[str] = frozenset(),
     exclude_entities: frozenset[str] = frozenset(),
+    used: frozenset[str] = frozenset(),
 ) -> Registries:
     """Build new objects from allowed registry fields only."""
     e_src, d_src, a_src, f_src, l_src = (f".storage/{key}" for key in SUPPORTED)
@@ -140,6 +162,8 @@ def project_registries(
     # Pass 1: IDs, so that cleaning any name already knows every allowed ID.
     result = Registries([], [], [])
     exported: list[dict[str, Any]] = []
+    strangers = _strangers(raw_devices, raw_entities, used)
+    counts["beacons_omitted"] = len(strangers)
     for raw in raw_entities:
         entity_id = _identifier(raw, "entity_id", ENTITY_ID, e_src)
         registry_id = _identifier(raw, "id", SAFE_ID, e_src)
@@ -148,6 +172,8 @@ def project_registries(
         domain = entity_id.split(".")[0]
         if raw.get("platform") == domain or domain == "scene":
             result.by_unique_id[domain, str(raw.get("unique_id"))] = entity_id
+        if raw.get("platform") == "template":
+            result.by_template_id[domain, str(raw.get("unique_id"))] = entity_id
         if isinstance(raw.get("config_entry_id"), str):
             result.by_config_entry.setdefault(raw["config_entry_id"], []).append(entity_id)
         if domain in exclude_domains or entity_id in exclude_entities:
@@ -157,6 +183,9 @@ def project_registries(
             continue
         cleaner.known_ids |= {entity_id, registry_id}
         result.by_registry_id[registry_id] = entity_id
+        if raw.get("device_id") in strangers:
+            result.skipped.add(entity_id)
+            continue
         if raw.get("disabled_by") and not include_disabled:
             counts["entities_disabled"] += 1
             result.skipped.add(entity_id)
@@ -197,6 +226,8 @@ def project_registries(
         }))
     device_areas: dict[str, str | None] = {}
     for raw in (*raw_devices, *raw_children):
+        if raw["id"] in strangers:
+            continue
         area = _optional_id(raw.get("area_id"))
         device_areas[raw["id"]] = area
         result.devices.append(_compact({

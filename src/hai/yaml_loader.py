@@ -24,7 +24,10 @@ class SecretRef:
 
 @dataclass(frozen=True)
 class Unsupported:
-    """A Home Assistant tag that HAI does not expand."""
+    """A Home Assistant tag that HAI does not expand. The value must never be exported."""
+
+    tag: str = ""
+    value: str = ""
 
 
 class _Loader(yaml.SafeLoader):
@@ -68,6 +71,10 @@ def _reference(loader: _Loader, node: yaml.Node) -> SecretRef:
     return SecretRef(f"{node.tag} {node.value}")
 
 
+def _unsupported(loader: _Loader, node: yaml.Node) -> Unsupported:
+    return Unsupported(node.tag, node.value if isinstance(node, yaml.ScalarNode) else "")
+
+
 def _timestamp(loader: _Loader, node: yaml.ScalarNode) -> str:
     return str(node.value)
 
@@ -86,7 +93,7 @@ for _tag in (
     "!include_dir_merge_named",
     "!input",
 ):
-    _Loader.add_constructor(_tag, lambda loader, node: Unsupported())
+    _Loader.add_constructor(_tag, _unsupported)
 _Loader.add_constructor("tag:yaml.org,2002:timestamp", _timestamp)
 _Loader.add_constructor(None, _unknown)
 
