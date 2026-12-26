@@ -7,6 +7,8 @@ name = "hai"
 version = "0.2.0"
 description = "Offline export of Home Assistant configuration for AI, without secrets or live data"
 requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
 dependencies = ["PyYAML==6.0.2"]
 
 [project.optional-dependencies]

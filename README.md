@@ -76,3 +76,7 @@ Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/securi
 - [Pokyny pro vývojové agenty a akceptační scénáře](AGENTS.md)
 
 Do tohoto repozitáře patří zdrojový kód, dokumentace a syntetické testy. Skutečné konfigurace ani exporty sem neukládej.
+
+## Licence
+
+[MIT](LICENSE). Program můžeš volně používat, upravovat i šířit, bez záruky.
