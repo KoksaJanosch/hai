@@ -5,6 +5,9 @@ configuration:
   dashboards:
     name: Include dashboards
     description: Views, cards and their entities, so that the AI can help with the layout. Addresses, pictures and accounts are hidden.
+  panel:
+    name: Panel in Home Assistant
+    description: Keeps a panel for copying and for checking proposals after the export. It stops after 30 minutes without use. Without it the app ends right after the export.
   include_disabled_entities:
     name: Include disabled entities
     description: Also exports entities disabled in Home Assistant.

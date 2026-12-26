@@ -25,7 +25,7 @@ Názvy položek jsou pevné. Nepoužívej uživatelské názvy cest, komentáře
 | `blueprint-rules.yaml` | Pravidla z blueprintů s dosazenými vstupy, podle `entity_id`. |
 | `dashboards.yaml` | Dashboardy při `dashboards: true`, jinak prázdné. |
 
-`review.html` pro náhled změn (fáze 3) do archivu nepatří, dodává se zvlášť.
+Náhled změn je v panelu aplikace, do archivu nepatří.
 
 Povinné jsou `AGENTS.md`, `README.md`, `system.json` a `export-report.json`. Každá sekce má v reportu stav `included`, `empty`, `disabled`, `source_missing` nebo `unsupported`. Neznámá verze povinného registru zastaví běh. Chybějící údaj se nikdy nedoplňuje ze stavu ani odhadem.
 
@@ -189,7 +189,7 @@ Každý zástupce má pořadové číslo podle prvního výskytu. Stejná hodnot
 | `<unknown_id_1>` | Odkaz na zařízení nebo entitu, která v registru není. Pravidlo v tomto kroku nefunguje. |
 | `<excluded>` | Odkaz na entitu vyloučenou volbami |
 
-Zástupci jsou platný YAML a v `AGENTS.md` archivu je vysvětlen jejich význam. AI je má v návrzích zachovat a uživatel je doplní z původního pravidla. HA by je jinak mohl uložit jako skutečnou hodnotu, proto `review.html` nevydá YAML s nevyplněným zástupcem ani s uzlem `hai_omitted`.
+Zástupci jsou platný YAML a v `AGENTS.md` archivu je vysvětlen jejich význam. AI je má v návrzích zachovat a uživatel je doplní z původního pravidla. HA by je jinak mohl uložit jako skutečnou hodnotu, proto panel nevydá YAML s nevyplněným zástupcem ani s uzlem `hai_omitted`.
 
 ## Pokyny pro AI v archivu
 
@@ -223,6 +223,7 @@ Statický text `AGENTS.md` v archivu musí příjemci sdělit:
 ```yaml
 ui_helpers: true           # definice skupin, šablon aj.
 dashboards: false          # stránky a karty
+panel: true                # panel po exportu
 include_disabled_entities: false
 exclude_domains: []
 exclude_entities: []

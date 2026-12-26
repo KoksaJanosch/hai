@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hai"
-version = "0.3.0"
+version = "0.4.0"
 description = "Offline export of Home Assistant configuration for AI, without secrets or live data"
 requires-python = ">=3.12"
 license = "MIT"
@@ -19,6 +19,9 @@ hai = "hai.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+hai = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

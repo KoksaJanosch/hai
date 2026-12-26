@@ -1,3 +1,4 @@
 *
 !requirements.txt
 !src/hai/*.py
+!src/hai/static/*

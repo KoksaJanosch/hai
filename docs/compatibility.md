@@ -14,6 +14,7 @@
 | 0.2.0 | 1.1 | 2026.12.2 | instalace | 18.4 / 2026.12.4 | Instalace z veřejného repozitáře a ruční export u vlastníka prošly. Nalezené chyby opravuje 0.2.1. |
 | 0.2.1 | 1.2 | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu a Windows |
 | 0.3.0 | 1.3 | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu a Windows, blueprinty i na dvou vzorech z Core 2026.12.2 |
+| 0.4.0 | 1.3 | 2026.12.2 / 2026.12.3 | simulované | — | testy prošly na Linuxu a Windows. Obraz a panel vyzkoušené v kontejneru se síťovou adresou Supervisoru a v prohlížeči, v HA OS zatím ne. |
 
 Druh ověření: `simulované` (syntetické vstupy v testech), `kontejner` (skutečný HA Core bez HA OS) nebo `instalace` (oddělená testovací instalace HA OS). Verze HA OS a Supervisoru se uvádějí jen u instalačních testů.
 

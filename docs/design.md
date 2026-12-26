@@ -36,12 +36,13 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 | 2026-12-26 | **Cizí majáky iBeacon se neexportují**, pokud nejsou pojmenované, zařazené nebo použité v pravidle. | Jde o zařízení cizích lidí a v prvním skutečném exportu tvořily pětinu řádků souhrnu. |
 | 2026-12-26 | **Dashboardy se exportují volitelně (`dashboards`, výchozí vypnuto).** Obrázky, adresy, účty a styly se nahradí nebo vynechají. | Vlastník chce od AI rady i ke vzhledu. Obsahují ale volné texty a adresy, proto se zapínají výslovně. |
 | 2026-12-26 | **Čtou se blueprinty, které používá některé pravidlo.** Vstupy se dosadí a výsledek je v `blueprint-rules.yaml`. | V prvním skutečném exportu chyběl obsah čtvrtiny automatizací. Cesta pochází z pravidla, proto ji hlídá přísný vzor bez `..` a skrytých složek. |
+| 2026-12-26 | **Náhled změn je panel v aplikaci místo samostatné `review.html`.** Aplikace po ručním spuštění exportuje a pak obsluhuje panel přes ingress. Po 30 minutách bez použití skončí. Nahrazuje rozhodnutí o `review.html` a `changes.yaml` z 2026-12-25. | Vlastník chce pohodlnější práci přímo v HA. AI vrací obyčejný YAML, HAI ho spáruje podle `id` nebo názvu. Do HA se dál nic nezapisuje a aplikace nemá žádné API. Nevyplněný zástupce a `hai_omitted` v návrhu blokují přijetí. |
 
 ## Technická rozhodnutí pro první verzi
 
 | Volba | Důvod a důsledek |
 |---|---|
-| Jednorázová aplikace HA OS v Pythonu | Oddělený proces mimo HA Core, po skončení nezůstává služba. |
+| Ručně spouštěná aplikace HA OS v Pythonu | Oddělený proces mimo HA Core. Panel se bez použití sám vypne. |
 | Lokální čtení vyjmenovaných souborů | Bez tokenů, REST, WebSocket, MCP a dotazů na živé stavy. Registry jsou interní formát HA, proto se ověřuje verze i struktura. |
 | Nový datový model s povolenými poli | Žádné kopírování vstupních souborů. Neznámé pole se do výstupu nedostane. Projekce jsou deklarativní tabulky (typ → pole → třída → pravidlo). |
 | ZIP s JSON, YAML a Markdown v UTF-8 | Ruční kontrola a přenos. Deterministický obsah (seřazené klíče, pevné časy položek) kromě ID a času běhu. |
@@ -50,7 +51,7 @@ Každé rozhodnutí měnící rozsah dat, oprávnění nebo formát se zapisuje 
 
 ### Oprávnění a spuštění
 
-Manifest je v [`config.yaml`](../config.yaml). Aplikace se nikdy nespouští sama (`startup: once`, `boot: manual_only`), nemá přístup k API HA ani Supervisoru a konfiguraci má připojenou jen pro čtení. Testy hlídají, že tato oprávnění nikdo nerozšíří.
+Manifest je v [`config.yaml`](../config.yaml). Aplikace se nikdy nespouští sama (`boot: manual_only`), nemá přístup k API HA ani Supervisoru a konfiguraci má připojenou jen pro čtení. Testy hlídají, že tato oprávnění nikdo nerozšíří.
 
 Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do `/share/ha-ai/`, zámek a dočasná data do soukromého `/data`. Nepovolovat privilegovaný režim, Docker socket, přístup k zařízením ani zveřejněné porty. Žádná telemetrie, aktualizace ani stahování za běhu.
 
@@ -87,6 +88,8 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 | `render` | `context.md`, `AGENTS.md`, `README.md` archivu |
 | `validate` | Schémata výstupu, detektor úniků, kontrola konzistence |
 | `publish` | ZIP v paměti, atomické nahrazení, zámek |
+| `compare` | Čtení návrhu od AI, rozdíl proti exportu a upozornění |
+| `panel` | HTTP server pro ingress a stránka v `static/` |
 | `cli`, `app` | Vstupní body pro vývoj a pro aplikaci HA, volby, bezpečné kódy chyb |
 
 ## Pořadí práce
@@ -94,7 +97,7 @@ Konfigurace je v kontejneru pod `/homeassistant`. Výsledky se zapisují jen do 
 0. **Ověření přínosu.** Ručně napsaný syntetický [`context.md`](../examples/krok-0/context.md) a [úlohy](../examples/krok-0/ukoly.md) pro AI. Podle výsledků upravit formát před kódováním.
 1. **Offline prototyp.** `safe_fs`, `yaml_loader`, projekce registrů entit, zařízení a oblastí a automatizací, `context.md`, validace a ZIP nad syntetickými soubory. Testy audit hookem a kanárky, CI na Linuxu. Bez instalace HA.
 2. **První použitelná verze.** Patra, štítky, osoby, zóny bez souřadnic, skripty, scény, pomocníci z `.storage` včetně skupin a šablon z UI, graf vazeb a `AGENTS.md` archivu. Balení pro HA OS, ruční spuštění, návod pro uživatele, tabulka kompatibility.
-3. **Rozšíření pokrytí a náhled změn.** Bezpečná podmnožina `!include` s explicitními cestami, detekce packages. Každý nový zdroj vyžaduje vlastní projekci a testy. Formát `changes.yaml` v pokynech pro AI a offline `review.html` s rozdílem, přijetím nebo odmítnutím každé změny a exportem přijatého YAML.
+3. **Rozšíření pokrytí a náhled změn.** Bezpečná podmnožina `!include` s explicitními cestami, detekce packages. Každý nový zdroj vyžaduje vlastní projekci a testy. Náhled změn v panelu (hotovo pro automatizace a skripty, dashboardy později).
 4. **Pozdější možnosti.** Výběr sekcí v UI aplikace, porovnání dvou ručně získaných exportů (`diff`), profil `strict`. Přístup k API, živé řízení a síťové služby jsou mimo zadání.
 
 Před vydáním doplnit otestované verze HA a registrů do [tabulky kompatibility](compatibility.md), limity podle měření, instalační postup a ověřené chování při chybě. Nevydávat návrh za otestovanou funkci.

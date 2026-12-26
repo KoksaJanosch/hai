@@ -1,5 +1,14 @@
 # Změny
 
+## 0.4.0
+
+Nový panel přímo v Home Assistantu. Otevřeš ho tlačítkem **Otevřít webové rozhraní**.
+
+- **Zeptat se AI:** napíšeš, co chceš, a jedním klikem zkopíruješ hotový text i s popisem domácnosti. Samba ani rozbalování archivu nejsou potřeba.
+- **Zkontrolovat návrh:** vložíš odpověď od AI a vedle sebe uvidíš, co máš teď a co se mění. HAI upozorní na neexistující entity, citlivá zařízení a konflikty s jinými automatizacemi. Každou změnu přijmeš nebo odmítneš zvlášť.
+- Panel do HA nic nezapisuje. Přijatý YAML vložíš v editoru sám.
+- Aplikace po exportu běží dál a po 30 minutách bez použití se vypne. Kdo panel nechce, vypne ho ve volbách.
+
 ## 0.3.0
 
 - Automatizace a skripty z blueprintů už nejsou prázdné. `automations.yaml` obsahuje jejich nastavení a nový `blueprint-rules.yaml` ukazuje, co skutečně dělají.

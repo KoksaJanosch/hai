@@ -4,14 +4,15 @@ Vytvoří jednorázový balíček s popisem tvé konfigurace Home Assistantu pro
 
 ## Použití
 
-1. Na kartě **Informace** klikni na **Spustit**. Aplikace za několik sekund sama skončí, to je v pořádku.
-2. Na kartě **Protokol** zkontroluj, že je tam `Export hotový`.
-3. Přes Sambu nebo jinou správu souborů otevři složku `share/ha-ai` a zkopíruj `hai-context.zip` do počítače.
-4. Rozbal ho a projdi `context.md`. Jsou v něm názvy místností, zařízení a zón i jména osob.
-5. Do chatu s AI vlož `context.md`. Když má AI upravit existující automatizaci, přidej i `automations.yaml`. Když má upravit dashboard, zapni volbu `dashboards` a přidej `dashboards.yaml`.
-6. Návrh zkontroluj a vlož do HA sám: **Nastavení → Automatizace → Vytvořit → Upravit v YAML**.
+1. Na kartě **Informace** klikni na **Spustit** a potom na **Otevřít webové rozhraní**. Zapni si i **Zobrazit v postranním panelu**, ať máš HAI po ruce.
+2. Na kartě **Zeptat se AI** napiš, co chceš, a klikni na **Zkopírovat pro AI**. Když má AI upravit existující automatizace, zaškrtni je.
+3. Text vlož do chatu. Před prvním použitím si ho projdi: jsou v něm názvy místností, zařízení a zón i jména osob.
+4. Odpověď vlož na kartě **Zkontrolovat návrh** a klikni na **Porovnat**. Uvidíš rozdíly a upozornění.
+5. U změny, kterou chceš, klikni na **Přijmout: zkopírovat YAML** a na **Otevřít editor v HA**. Tam zvol **⋮ → Upravit v YAML**, text vlož a ulož.
 
-Po změně konfigurace spusť aplikaci znovu. Starý archiv se přepíše. Až ho nebudeš potřebovat, smaž ho.
+HAI sám nic neukládá do HA ani neodesílá na internet. Po změně konfigurace klikni v panelu na **Obnovit export**. Aplikace se po 30 minutách bez použití vypne, příště ji znovu spusť.
+
+Celý archiv je i ve složce `share/ha-ai` jako `hai-context.zip`. Až ho nebudeš potřebovat, smaž ho.
 
 ## Volby
 
@@ -19,6 +20,7 @@ Po změně konfigurace spusť aplikaci znovu. Starý archiv se přepíše. Až h
 |---|---|---|
 | `ui_helpers` | zapnuto | Definice skupin, šablon a dalších pomocníků. Patří sem i šablony z `configuration.yaml`. HAI kvůli nim čte dva soubory, ve kterých mohou být i přihlašovací údaje. Převezme z nich jen vyjmenovaná pole pomocníků. Po vypnutí se soubory vůbec neotevřou. |
 | `dashboards` | vypnuto | Přidá dashboardy, aby AI mohla poradit i se vzhledem. Obrázky, adresy a účty se skryjí, neznámá nastavení doplňkových karet se vynechají. |
+| `panel` | zapnuto | Po exportu nechá běžet panel. Po vypnutí aplikace skončí hned po exportu. |
 | `include_disabled_entities` | vypnuto | Exportuje i entity vypnuté v HA. |
 | `exclude_domains` | prázdné | Domény, které v exportu nebudou. Pro osoby a zóny napiš `person` a `zone`. |
 | `exclude_entities` | prázdné | Jednotlivé entity, například `lock.vchod`. |
@@ -52,6 +54,7 @@ Nový archiv nevznikne a předchozí zůstane. V protokolu je jeden z kódů:
 | `options_invalid` | Neplatná volba. Zkontroluj kartu Konfigurace. |
 | `already_running` | Jeden export už běží. |
 | `output_write_failed`, `output_unavailable` | Do `share/ha-ai` nejde zapsat. Zkontroluj volné místo. |
+| `yaml_invalid` v panelu | Návrh od AI má chybu na uvedeném řádku. Popros AI o opravu. |
 | `internal_error` | Chyba v HAI. Nahlas verzi HA a HAI, nikdy ne svoji konfiguraci. |
 
 Varování nejsou chyby. Říkají, co v exportu chybí, a podrobnosti jsou v `export-report.json`. Dvě stojí za pozornost:
@@ -62,4 +65,4 @@ Varování nejsou chyby. Říkají, co v exportu chybí, a podrobnosti jsou v `e
 
 ## Co HAI nedělá
 
-Nemá přístup k ovládání HA, k API ani k internetovým službám, nespouští se samo a nic do HA nezapisuje. Celou konfiguraci má připojenou jen pro čtení. Soubory s hesly technicky vidí, ale neotevírá je, s výjimkou popsanou u volby `ui_helpers`. Archiv ve složce `share` mohou číst i ostatní aplikace a uživatelé Samby.
+Nemá přístup k ovládání HA, k API ani k internetovým službám, nespouští se samo a nic do HA nezapisuje. Panel je dostupný jen přes HA a jen správcům. Celou konfiguraci má připojenou jen pro čtení. Soubory s hesly technicky vidí, ale neotevírá je, s výjimkami popsanými u volby `ui_helpers`. Archiv ve složce `share` mohou číst i ostatní aplikace a uživatelé Samby.

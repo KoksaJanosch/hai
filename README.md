@@ -52,13 +52,13 @@ Při vývoji používej jen syntetická data. Obraz aplikace sestaví `docker bu
 
 Podrobné třídy dat a model hrozeb popisuje [bezpečnostní model](docs/security.md).
 
-## Jak bude export fungovat
+## Jak to funguje
 
-1. V HA OS ručně spustíš aplikaci HAI, případně tlačítkem v Lovelace.
-2. HAI offline přečte jen vyjmenované soubory konfigurace, sestaví nový model z povolených polí, odstraní tajemství a ověří výsledný ZIP. Pak skončí.
-3. Archiv `hai-context.zip` si ze složky `/share/ha-ai/` zkopíruješ přes soukromé sdílení a zkontroluješ hlášení.
-4. Model dostane buď jen souhrn `context.md`, nebo rozbalený archiv v izolovaném pracovním adresáři agenta. Pokyny pro AI jsou v archivu v souboru `AGENTS.md`.
-5. Návrh posoudíš a vložíš do HA sám, typicky přes editor automatizace v režimu YAML. Po změně konfigurace si vyžádáš nový export.
+1. V HA OS ručně spustíš aplikaci HAI a otevřeš její panel.
+2. HAI offline přečte jen vyjmenované soubory konfigurace, sestaví nový model z povolených polí, odstraní tajemství a ověří výsledný ZIP.
+3. V panelu napíšeš, co chceš, zkopíruješ hotový text a vložíš ho do chatu. Agentovi můžeš dát i celý archiv ze složky `/share/ha-ai/`, pokyny pro AI jsou v něm v souboru `AGENTS.md`.
+4. Odpověď vložíš zpět do panelu. Ukáže rozdíl proti tomu, co máš, a upozorní na rizika.
+5. Přijaté změny vložíš do HA sám přes editor v režimu YAML. HAI do HA nic nezapisuje a bez použití se samo vypne.
 
 ## Důležitá upozornění
 

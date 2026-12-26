@@ -22,7 +22,8 @@ def run(home, options):
     home.write()
     home.state.mkdir(exist_ok=True)
     (home.state / "options.json").write_text(
-        options if isinstance(options, str) else json.dumps(options), encoding="utf-8")
+        options if isinstance(options, str) else json.dumps(
+            {**options, "panel": False} if isinstance(options, dict) else options), encoding="utf-8")
     return main(home.config, home.out, home.state)
 
 
@@ -59,13 +60,19 @@ def test_missing_options_fail(home, capsys):
 
 
 def test_manifest_has_no_access_and_never_starts_by_itself():
-    assert MANIFEST["startup"] == "once" and MANIFEST["boot"] == "manual_only"
+    assert MANIFEST["startup"] == "application" and MANIFEST["boot"] == "manual_only"
     assert not any(MANIFEST[k] for k in (
         "homeassistant_api", "hassio_api", "supervisor_api_tcp", "host_network"))
     assert {m["type"]: m["read_only"] for m in MANIFEST["map"]} == {
         "homeassistant_config": True, "share": False}
-    assert not {"privileged", "full_access", "docker_api", "ports", "ingress", "devices",
+    assert not {"privileged", "full_access", "docker_api", "ports", "devices",
                 "host_pid", "host_dbus", "auth_api", "services", "image"} & set(MANIFEST)
+
+
+def test_panel_is_reachable_only_through_home_assistant():
+    from hai import panel
+    assert MANIFEST["ingress"] is True and MANIFEST["panel_admin"] is True
+    assert MANIFEST["ingress_port"] == panel.PORT and panel.SUPERVISOR == "172.30.32.2"
 
 
 def test_versions_and_translations_match():

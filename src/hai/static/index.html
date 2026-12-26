@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAI</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <h1>HAI</h1>
+  <nav role="tablist">
+    <button role="tab" id="tab-ask" aria-controls="ask" aria-selected="true">Zeptat se AI</button>
+    <button role="tab" id="tab-check" aria-controls="check" aria-selected="false">Zkontrolovat návrh</button>
+  </nav>
+</header>
+<main>
+  <section id="ask" role="tabpanel" aria-labelledby="tab-ask">
+    <div class="bar">
+      <p id="state" aria-live="polite">Načítám…</p>
+      <button id="export">Obnovit export</button>
+    </div>
+    <ul id="warnings"></ul>
+    <label for="wish">Co chceš od AI?</label>
+    <textarea id="wish" rows="3" placeholder="Třeba: Když v noci vstanu, rozsviť na chodbě tlumené světlo."></textarea>
+    <fieldset>
+      <legend>Co k tomu přiložit</legend>
+      <label><input type="checkbox" checked disabled> Souhrn domácnosti <span data-tokens="context.md"></span></label>
+      <label><input type="checkbox" data-file="automations.yaml"> Celé automatizace, když je má AI upravit <span data-tokens="automations.yaml"></span></label>
+      <label><input type="checkbox" data-file="blueprint-rules.yaml"> Pravidla z blueprintů <span data-tokens="blueprint-rules.yaml"></span></label>
+      <label><input type="checkbox" data-file="scripts.yaml"> Skripty <span data-tokens="scripts.yaml"></span></label>
+      <label id="boards"><input type="checkbox" data-file="dashboards.yaml"> Dashboardy <span data-tokens="dashboards.yaml"></span></label>
+    </fieldset>
+    <div class="bar">
+      <button id="copy" class="main">Zkopírovat pro AI</button>
+      <button id="save">Stáhnout jako soubor</button>
+      <a id="zip" href="api/archive" download="hai-context.zip">Stáhnout celý archiv</a>
+    </div>
+    <p id="total"></p>
+    <p class="hint">Text vlož do chatu s AI. Jsou v něm názvy místností, zařízení a jména osob, ale žádná hesla, stavy ani poloha.</p>
+    <details><summary>Zobrazit, co se zkopíruje</summary><pre id="preview" tabindex="0"></pre></details>
+  </section>
+  <section id="check" role="tabpanel" aria-labelledby="tab-check" hidden>
+    <label for="answer">Vlož odpověď od AI</label>
+    <textarea id="answer" rows="8" spellcheck="false" placeholder="Stačí celá odpověď, YAML si v ní HAI najde."></textarea>
+    <div class="bar"><button id="compare" class="main">Porovnat</button></div>
+    <p id="problem" role="alert"></p>
+    <div id="changes"></div>
+  </section>
+</main>
+<p id="toast" role="status"></p>
+<script src="app.js"></script>
+</body>
+</html>

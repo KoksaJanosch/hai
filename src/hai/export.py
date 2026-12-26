@@ -6,7 +6,7 @@ import datetime as dt
 import re
 import uuid
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
@@ -44,6 +44,9 @@ class Result:
     run_id: str
     counts: dict[str, int]
     warnings: list[str]
+    # For the panel only: verified archive content and rule IDs with their entities.
+    files: dict[str, str] = field(default_factory=dict, repr=False)
+    rules: dict[str, str] = field(default_factory=dict, repr=False)
 
 
 def _version(data: bytes | None) -> str | None:
@@ -183,7 +186,7 @@ def _named(
 
 def build(
     reader: SourceReader, options: Options, run_id: str, now: dt.datetime
-) -> tuple[dict[str, str], Sanitizer, dict[str, int], list[str]]:
+) -> tuple[dict[str, str], Sanitizer, dict[str, int], list[str], dict[str, str]]:
     """Build all archive files from the sources."""
     cleaner = Sanitizer()
     sources = _read(reader, options)
@@ -319,7 +322,8 @@ def build(
         "sections": sections, "counts": final, "warnings": warnings,
         "estimated_tokens": {k: len(v) // 3 for k, v in sorted(files.items())},
     })
-    return files, cleaner, final, warnings
+    rules = {str(r["id"]): n for n, r in automations if "id" in r}
+    return files, cleaner, final, warnings, rules
 
 
 def run_export(
@@ -330,11 +334,11 @@ def run_export(
     run_id = run_id or uuid.uuid4().hex
     with exclusive_lock(state):
         reader = SourceReader(config)
-        files, cleaner, counts, warnings = build(
+        files, cleaner, counts, warnings, rules = build(
             reader, options, run_id, now or dt.datetime.now(dt.UTC)
         )
         data = build_archive(files)
         verify_archive(data, files, cleaner)
         reader.verify_unchanged()
         path = publish(data, output)
-    return Result(path, run_id, counts, warnings)
+    return Result(path, run_id, counts, warnings, files, rules)

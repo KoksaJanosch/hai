@@ -1,5 +1,5 @@
 name: HAI
-version: "0.3.0"
+version: "0.4.0"
 slug: hai
 description: Jednorázový offline export konfigurace pro AI, bez hesel, stavů a historie
 url: https://github.com/KoksaJanosch/hai
@@ -7,9 +7,15 @@ arch:
   - amd64
   - aarch64
 stage: experimental
-# Runs only when started by hand and stops when the export is finished.
-startup: once
+# Runs only when started by hand and stops by itself when nobody uses the panel.
+startup: application
 boot: manual_only
+# The panel is reachable only through Home Assistant and only by administrators.
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:chat-question
+panel_title: HAI
+panel_admin: true
 # No access to Home Assistant, the Supervisor or the host.
 homeassistant_api: false
 hassio_api: false
@@ -23,12 +29,14 @@ map:
 options:
   ui_helpers: true
   dashboards: false
+  panel: true
   include_disabled_entities: false
   exclude_domains: []
   exclude_entities: []
 schema:
   ui_helpers: bool
   dashboards: bool?
+  panel: bool?
   include_disabled_entities: bool
   exclude_domains:
     - match(^[a-z0-9_]+$)

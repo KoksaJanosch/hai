@@ -29,8 +29,8 @@ Rozlišuj deklaraci od měření: „nastav topení na 22 °C“ v akci je konfi
 | Profilování režimu domácnosti z historie | Třída L se nečte, ani pro odvození | Časy v pravidlech a rozvrhy prozradí plánovaný režim (třída P). |
 | Prompt injection v názvech a textech ovlivní model příjemce | `AGENTS.md` v archivu označí obsah za data; limit délky a znaků u názvů; agent nemá nástroje k HA | Model může vrátit zavádějící návrh. Uživatel kontroluje každou změnu. |
 | Prompt injection ovlivní exportér | Exportér nic nevykonává: bezpečný YAML, žádná Jinja, žádné příkazy ani síť | — |
-| Vložený návrh přepíše skutečnou hodnotu zástupcem | Číslovaní zástupci, pokyny v archivu, `review.html` s nevyplněným zástupcem nic nevydá | Při ručním vložení mimo náhled to musí ohlídat uživatel. |
-| Agent upraví nástroj pro kontrolu změn | `review.html` se dodává mimo archiv | Uživatel otevře podvrženou stránku z adresáře agenta. |
+| Vložený návrh přepíše skutečnou hodnotu zástupcem | Číslovaní zástupci, pokyny v archivu, panel s nevyplněným zástupcem nic nevydá | Při ručním vložení mimo náhled to musí ohlídat uživatel. |
+| Cizí stránka nebo aplikace zneužije panel | Panel přijme jen Supervisor, ten pustí jen správce HA. Zápisové požadavky vyžadují vlastní hlavičku, stránka má přísnou CSP a návrh zobrazuje jen jako text. Aplikace se bez použití vypne | Správce HA vidí celý export. |
 | AI navrhne nebezpečnou automatizaci (odemčení, vypnutí alarmu, vrata, topení) | `AGENTS.md` v archivu vyžaduje u citlivých domén výslovné varování a potvrzení | Uživatel varování přehlédne. |
 | Útok na dodavatelský řetězec exportéru | Minimum závislostí s pevnými verzemi, žádné stahování za běhu, čtení jen pro čtení | Kompromitovaný obraz kontejneru. Ověřovat zdroj a kód. |
 | Archiv unikne ze share | Jediný poslední archiv, omezená práva souboru, žádná www ani veřejná URL | Jiné aplikace a uživatelé Samby se share. Archiv po použití smaž. |
